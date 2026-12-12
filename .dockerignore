@@ -1,0 +1,17 @@
+node_modules
+.next
+.git
+.gitignore
+.env
+.env.*
+.vercel
+coverage
+brain
+AGENTS.md
+CLAUDE.md
+*.db
+*.db-journal
+long.pdf
+bmu_2*.txt
+emails from professor.txt
+latest update from prof.txt

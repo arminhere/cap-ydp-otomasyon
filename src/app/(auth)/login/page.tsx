@@ -11,7 +11,7 @@ function SubmitButton() {
     <button
       type="submit"
       disabled={pending}
-      className="w-full flex items-center justify-center gap-2 py-2.5 px-4 border border-transparent rounded-lg shadow-sm text-sm font-medium text-white bg-blue-800 hover:bg-blue-900 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-600 disabled:opacity-50 transition"
+      className="w-full flex items-center justify-center gap-2 py-2.5 px-4 border border-transparent rounded-lg shadow-sm text-sm font-medium text-white bg-selcuk-blue hover:bg-[#13385f] focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-selcuk-blue disabled:opacity-50 transition"
     >
       {pending && <Loader2 className="w-4 h-4 animate-spin text-white" />}
       <span>{pending ? "Giriş yapılıyor..." : "Giriş Yap"}</span>
@@ -30,10 +30,10 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-900 via-blue-950 to-slate-900 flex flex-col justify-center py-12 sm:px-6 lg:px-8">
+    <div className="min-h-screen bg-gradient-to-br from-[#06182c] via-selcuk-blue to-[#06182c] flex flex-col justify-center py-12 sm:px-6 lg:px-8">
       <div className="sm:mx-auto sm:w-full sm:max-w-md">
         <div className="flex justify-center items-center gap-3">
-          <div className="p-3 bg-blue-600 rounded-xl shadow-lg text-white">
+          <div className="p-3 bg-selcuk-gold rounded-xl shadow-lg text-selcuk-blue">
             <GraduationCap className="w-8 h-8" />
           </div>
         </div>
@@ -46,7 +46,7 @@ export default function LoginPage() {
       </div>
 
       <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md px-4 sm:px-0">
-        <div className="bg-white py-8 px-6 shadow-2xl rounded-2xl sm:px-10 border border-slate-100">
+        <div className="bg-white py-8 px-6 shadow-2xl rounded-2xl sm:px-10 border border-slate-100 border-t-4 border-t-selcuk-gold">
           <form action={formAction} className="space-y-5">
             {state?.error && (
               <div className="p-3 rounded-lg bg-red-50 border border-red-200 flex items-start gap-2.5 text-sm text-red-700">

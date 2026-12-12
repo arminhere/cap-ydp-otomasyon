@@ -61,28 +61,28 @@ export function DepartmentHeadPanoClient({
         <div className="bg-white p-5 rounded-lg border border-slate-200">
           <span className="text-xs text-slate-500 block font-normal">Aktif ÇAP</span>
           <span className="text-2xl font-bold text-slate-900 mt-1 block">
-            [{activeCapCount}]
+            {activeCapCount}
           </span>
         </div>
 
         <div className="bg-white p-5 rounded-lg border border-slate-200">
           <span className="text-xs text-slate-500 block font-normal">Aktif Yan Dal</span>
           <span className="text-2xl font-bold text-slate-900 mt-1 block">
-            [{activeYdpCount}]
+            {activeYdpCount}
           </span>
         </div>
 
         <div className="bg-white p-5 rounded-lg border border-slate-200">
           <span className="text-xs text-slate-500 block font-normal">Riskli öğrenci</span>
           <span className="text-2xl font-bold text-slate-900 mt-1 block">
-            [{riskyCount}]
+            {riskyCount}
           </span>
         </div>
 
         <div className="bg-white p-5 rounded-lg border border-slate-200">
           <span className="text-xs text-slate-500 block font-normal">Bekleyen onay</span>
           <span className="text-2xl font-bold text-slate-900 mt-1 block">
-            [{pendingCount}]
+            {pendingCount}
           </span>
         </div>
       </div>
@@ -129,30 +129,30 @@ export function DepartmentHeadPanoClient({
                 </tr>
               ) : (
                 filteredRisky.map((s) => (
-                <tr key={s.id} className="hover:bg-slate-50/50">
-                  <td className="py-3 px-3">
-                    <span className="text-blue-600 font-medium">{s.name}</span>
-                  </td>
-                  <td className="py-3 px-3 text-slate-800">{s.programType}</td>
-                  <td className="py-3 px-3">
-                    <span className="inline-block px-2 py-0.5 rounded text-[11px] border border-slate-300 text-slate-700 bg-white">
-                      {s.status}
-                    </span>
-                  </td>
-                  <td className="py-3 px-3">
-                    <span
-                      className={`inline-block px-2 py-0.5 rounded text-[11px] font-semibold border ${
-                        s.warning === "Kırmızı"
-                          ? "bg-red-50 text-red-700 border-red-300"
-                          : "bg-amber-50 text-amber-700 border-amber-300"
-                      }`}
-                    >
-                      {s.warning}
-                    </span>
-                  </td>
-                  <td className="py-3 px-3 text-slate-600">[{s.reason}]</td>
-                </tr>
-              ))
+                  <tr key={s.id} className="hover:bg-slate-50/50">
+                    <td className="py-3 px-3">
+                      <span className="text-blue-600 font-medium">{s.name}</span>
+                    </td>
+                    <td className="py-3 px-3 text-slate-800">{s.programType}</td>
+                    <td className="py-3 px-3">
+                      <span className="inline-block px-2 py-0.5 rounded text-[11px] border border-slate-300 text-slate-700 bg-white">
+                        {s.status}
+                      </span>
+                    </td>
+                    <td className="py-3 px-3">
+                      <span
+                        className={`inline-block px-2 py-0.5 rounded text-[11px] font-semibold border ${
+                          s.warning === "Kırmızı"
+                            ? "bg-red-50 text-red-700 border-red-300"
+                            : "bg-amber-50 text-amber-700 border-amber-300"
+                        }`}
+                      >
+                        {s.warning}
+                      </span>
+                    </td>
+                    <td className="py-3 px-3 text-slate-600">{s.reason}</td>
+                  </tr>
+                ))
               )}
             </tbody>
           </table>
@@ -200,9 +200,9 @@ export function DepartmentHeadPanoClient({
         </div>
       </div>
 
-      {/* Footnote matching wireframe */}
+      {/* Privacy Footnote */}
       <p className="text-xs text-slate-400 pt-1">
-        Mesajlar: yalnızca sayısal özet gösterilir (içerik görünmez) – teyit bekleyen madde.
+        Mesajlar: Yalnızca sayısal özet gösterilir; öğrenci–koordinatör yazışma içerikleri gizlilik gereği salt okunur denetimde görüntülenmez.
       </p>
     </div>
   );

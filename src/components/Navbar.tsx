@@ -40,15 +40,15 @@ export async function Navbar() {
   }
 
   return (
-    <header className="bg-white border-b border-slate-200 sticky top-0 z-50">
+    <header className="bg-selcuk-blue border-b-2 border-selcuk-gold sticky top-0 z-50 shadow-sm">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-14">
           {/* Brand */}
           <Link
             href="/"
-            className="font-bold text-slate-900 text-base tracking-tight hover:text-blue-600 transition flex items-center gap-2 shrink-0"
+            className="font-bold text-white text-base tracking-tight hover:text-selcuk-gold transition flex items-center gap-2 shrink-0"
           >
-            <span className="w-2.5 h-2.5 rounded-full bg-blue-600 inline-block"></span>
+            <span className="w-2.5 h-2.5 rounded-full bg-selcuk-gold inline-block"></span>
             ÇAP / Yan Dal Paneli
           </Link>
 
@@ -57,13 +57,13 @@ export async function Navbar() {
 
           {/* Desktop User Role Indicator & Logout */}
           <div className="hidden md:flex items-center gap-3 text-sm">
-            <span className="text-slate-700 font-medium text-xs bg-slate-100 px-2.5 py-1 rounded-md border border-slate-200">
+            <span className="text-slate-100 font-medium text-xs bg-white/10 px-2.5 py-1 rounded-md border border-white/20">
               {roleTitle}
             </span>
 
             <Link
               href="/sifre-degistir"
-              className="text-xs text-slate-500 hover:text-slate-800 underline transition"
+              className="text-xs text-slate-300 hover:text-selcuk-gold underline transition"
             >
               Şifre
             </Link>
@@ -71,7 +71,7 @@ export async function Navbar() {
             <form action={logoutAction} className="inline">
               <button
                 type="submit"
-                className="text-xs font-semibold text-blue-600 hover:text-blue-800 transition cursor-pointer"
+                className="text-xs font-semibold text-selcuk-gold hover:text-amber-300 transition cursor-pointer"
               >
                 Çıkış
               </button>

@@ -225,7 +225,7 @@ export default async function StudentProgressPage() {
           </span>
         </div>
         <p className="text-xs text-slate-500">
-          Hoca direktifi: Bir ders birden fazla kez alındığında her deneme; alındığı akademik yıl, dönem, harf notu ve başarı durumuyla birlikte ayrı ayrı izlenir.
+          Bir ders birden fazla kez alındığında her deneme; alındığı akademik yıl, dönem, harf notu ve başarı durumuyla birlikte ayrı ayrı izlenir.
         </p>
 
         {enrollment.attempts.length === 0 ? (

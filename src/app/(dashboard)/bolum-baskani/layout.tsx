@@ -1,5 +1,6 @@
 import { requireUserWithRole } from "@/lib/session";
 import { Navbar } from "@/components/Navbar";
+import { Footer } from "@/components/Footer";
 
 export default async function DepartmentHeadLayout({
   children,
@@ -14,6 +15,7 @@ export default async function DepartmentHeadLayout({
       <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8">
         {children}
       </main>
+      <Footer />
     </div>
   );
 }

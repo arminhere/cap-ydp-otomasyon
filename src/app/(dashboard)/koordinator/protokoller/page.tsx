@@ -25,7 +25,7 @@ export default async function CoordinatorProtocolsPage() {
           <BookOpen className="w-6 h-6 text-emerald-600" /> Sürümlü İntibak Protokolleri ve Ders Kataloğu
         </h1>
         <p className="text-sm text-slate-500 mt-1">
-          Bölümümüze kabul edilen ÇAP ve Yan Dal öğrencilerine uygulanan onaylı ve sürümlü protokoller ile Bilgisayar Mühendisliği ders kataloğu. Hoca direktifi gereğince katalog dersleri dinamik olarak düzenlenebilir ve pasife alınabilir.
+          Bölümümüze kabul edilen ÇAP ve Yan Dal öğrencilerine uygulanan onaylı ve sürümlü protokoller ile Bilgisayar Mühendisliği ders kataloğu. Bölüm ders kataloğu dinamik olarak düzenlenebilir ve gerektiğinde dersler pasife alınabilir.
         </p>
       </div>
 

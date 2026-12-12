@@ -249,13 +249,13 @@ export default async function CoordinatorStudentDetailPage({
             )}
           </div>
 
-          {/* Retroactive Course Attempt Entry Form (Professor email requirement L65) */}
+          {/* Retroactive Course Attempt Entry Form */}
           <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-4">
             <h2 className="text-base font-semibold text-slate-800 flex items-center gap-2">
               <PlusCircle className="w-5 h-5 text-emerald-600" /> Geriye Dönük Ders / Not Kaydı Ekle (Mevcut Öğrenci İntibakı)
             </h2>
             <p className="text-xs text-slate-500">
-              Hoca direktifi: Daha önce bölüme kabul edilmiş öğrencilerin geçmiş dönemlerde aldığı dersler ve notlar onay kilidine takılmadan doğrudan koordinatör tarafından geriye dönük işlenebilir.
+              Daha önce bölüme kabul edilmiş öğrencilerin geçmiş dönemlerde aldığı dersler ve notlar onay kilidine takılmadan koordinatör tarafından geriye dönük işlenebilir.
             </p>
 
             <form
@@ -741,14 +741,14 @@ export default async function CoordinatorStudentDetailPage({
 
         {/* Right Column: Administrative Decisions, Private Notes & Messages */}
         <div className="space-y-6">
-          {/* Administrative Decision Card (Email L28) */}
+          {/* Administrative Decision Card */}
           {enrollment && (
             <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-4">
               <h2 className="text-base font-semibold text-slate-800 flex items-center gap-2">
                 <Shield className="w-5 h-5 text-indigo-600" /> İdari Karar ve Durum Yönetimi
               </h2>
               <p className="text-xs text-slate-500">
-                Hoca direktifi: Sistem kurallara göre uyarır; mezuniyet, sertifika, kayıt dondurma veya ilişik kesme kararını gerekçesiyle koordinatör verir.
+                Sistem mevzuat eşiklerine göre uyarı üretir; mezuniyet, sertifika, kayıt dondurma veya ilişik kesme kararlarını gerekçesiyle koordinatör onaylar.
               </p>
 
               <form

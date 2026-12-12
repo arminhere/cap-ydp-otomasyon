@@ -1,7 +1,17 @@
 import { db } from "@/lib/db";
-import { CheckSquare, FileText, AlertCircle, Check, X, Download, CheckCircle2 } from "lucide-react";
+import { CheckSquare, FileText, Check, X, Download, CheckCircle2 } from "lucide-react";
 import { approveCourseSelectionAction, rejectCourseSelectionAction } from "@/actions/courseSelectionActions";
 import { reviewDocumentAction } from "@/actions/documentActions";
+
+const DOC_TYPE_LABELS: Record<string, string> = {
+  TRANSCRIPT: "ÇAP / YDP Transkripti",
+  COURSE_FORM_SIGNED: "İmzalı FORM01",
+  STUDENT_CERTIFICATE: "Öğrenci Belgesi",
+  MAIN_GANO_DOCUMENT: "Ana Dal GANO Belgesi",
+  PETITION: "Dilekçe",
+  EXEMPTION_FORM: "Muafiyet Formu",
+  OTHER: "Diğer Resmi Belge",
+};
 
 export default async function CoordinatorApprovalsPage() {
   const pendingRequests = await db.courseSelectionRequest.findMany({
@@ -45,13 +55,11 @@ export default async function CoordinatorApprovalsPage() {
         </h2>
 
         {pendingRequests.length === 0 ? (
-          <p className="text-sm text-slate-400 py-6 text-center">
           <div className="flex flex-col items-center justify-center py-6 text-center">
             <CheckCircle2 className="w-8 h-8 text-emerald-500/80 mb-1.5" />
             <p className="text-xs font-semibold text-slate-700">Bekleyen Ders Seçim Talebi Yok</p>
             <p className="text-[11px] text-slate-400 mt-0.5">Öğrencilerden gelen tüm dönemlik ders kayıtları incelenip onaylanmıştır.</p>
           </div>
-          </p>
         ) : (
           <div className="divide-y divide-slate-100 space-y-4">
             {pendingRequests.map((req) => (
@@ -61,7 +69,7 @@ export default async function CoordinatorApprovalsPage() {
                     {req.enrollment.student.firstName} {req.enrollment.student.lastName} ({req.enrollment.student.programStudentNo})
                   </div>
                   <div className="text-xs text-slate-500">
-                    Bölüm: {req.enrollment.student.homeDepartment.name} | Dönem: {req.term.academicYear} {req.term.semester} | Toplam AKTS: <strong className="text-blue-700">{req.totalAkts} AKTS</strong>
+                    Bölüm: {req.enrollment.student.homeDepartment.name} | Dönem: {req.term.academicYear} {req.term.semester === "GUZ" ? "Güz" : "Bahar"} | Toplam AKTS: <strong className="text-blue-700">{req.totalAkts} AKTS</strong>
                   </div>
                   <div className="flex flex-wrap gap-1.5 mt-2">
                     {req.items.map((i) => (
@@ -125,13 +133,11 @@ export default async function CoordinatorApprovalsPage() {
         </h2>
 
         {pendingDocuments.length === 0 ? (
-          <p className="text-sm text-slate-400 py-6 text-center">
           <div className="flex flex-col items-center justify-center py-6 text-center">
             <CheckCircle2 className="w-8 h-8 text-emerald-500/80 mb-1.5" />
             <p className="text-xs font-semibold text-slate-700">Bekleyen Belge Bulunmuyor</p>
             <p className="text-[11px] text-slate-400 mt-0.5">Öğrenciler tarafından yüklenen tüm transkript ve resmi evraklar onaylanmıştır.</p>
           </div>
-          </p>
         ) : (
           <div className="divide-y divide-slate-100 text-sm">
             {pendingDocuments.map((doc) => (
@@ -141,7 +147,7 @@ export default async function CoordinatorApprovalsPage() {
                     {doc.student.firstName} {doc.student.lastName} · <span className="text-slate-500 font-normal">{doc.label}</span>
                   </div>
                   <div className="text-xs text-slate-400 mt-0.5">
-                    Tür: {doc.documentType} · Dosya: {doc.originalName} ({Math.round(doc.sizeBytes / 1024)} KB) · Tarih: {new Date(doc.uploadedAt).toLocaleString("tr-TR")}
+                    Tür: {DOC_TYPE_LABELS[doc.documentType] || "Resmi Belge"} · Dosya: {doc.originalName} ({Math.round(doc.sizeBytes / 1024)} KB) · Tarih: {new Date(doc.uploadedAt).toLocaleString("tr-TR")}
                   </div>
                 </div>
 

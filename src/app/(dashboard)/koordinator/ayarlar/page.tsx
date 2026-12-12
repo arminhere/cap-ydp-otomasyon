@@ -22,7 +22,7 @@ export default async function CoordinatorSettingsPage() {
           <Settings className="w-6 h-6 text-slate-700" /> Yönerge Kural ve Sayısal Parametre Ayarları
         </h1>
         <p className="text-sm text-slate-500 mt-1">
-          Hoca direktifi uyarınca yönergelerdeki sayısal eşikler (GANO sınırları, kural uyarıları) koda sabit gömülmemiştir; buradan güncellenebilir. Her kural değişikliğinde eski sürüm ve değerler tarihsel kütükte kalıcı olarak saklanır.
+          Yönergelerdeki sayısal eşikler (GANO sınırları, kural uyarıları ve kredi barajları) buradan dinamik olarak güncellenebilir. Her kural değişikliğinde eski sürüm, değer ve ilgili yönerge maddesi tarihsel kütükte kalıcı olarak saklanır.
         </p>
       </div>
 

@@ -1,156 +1,138 @@
 # ÇAP ve Yan Dal Yönetim Sistemi (Student Tracking & Management System)
 
 > **Selçuk Üniversitesi Mühendislik Fakültesi — Bilgisayar Mühendisliği Bölümü**  
-> *Double Major (ÇAP) and Minor (YDP) Student Tracking Automation — Phase 1 MVP*  
+> *Çift Ana Dal (ÇAP) ve Yan Dal (YDP) Öğrenci Takip Otomasyonu*  
 > **Live Deployment:** [https://cap-ydp-otomasyon.vercel.app/](https://cap-ydp-otomasyon.vercel.app/)
 
-[![Tests](https://img.shields.io/badge/tests-passing-brightgreen.svg)]()
-[![Node](https://img.shields.io/badge/node-%3E%3D18.0.0-blue.svg)]()
+[![Tests](https://img.shields.io/badge/tests-11%2F11%20passing-brightgreen.svg)]()
+[![Node](https://img.shields.io/badge/node-%3E%3D20.0.0-blue.svg)]()
 [![Next.js](https://img.shields.io/badge/Next.js-14-black.svg)]()
 [![Prisma](https://img.shields.io/badge/Prisma-5-teal.svg)]()
-[![License](https://img.shields.io/badge/license-Academic-lightgrey.svg)]()
+[![Docker](https://img.shields.io/badge/Docker-Ready-2496ED.svg)]()
 
 ---
 
-## 📌 Project Overview
+## 📌 Proje Özeti ve Kapsam (Project Overview)
 
-This application is a specialized web platform engineered for the Computer Engineering Department at Selçuk University to manage the academic lifecycle of Double Major (**ÇAP**) and Minor (**YDP**) students from other engineering faculties (Electrical & Electronics, Mechanical, Industrial, etc.).
+Bu platform, Selçuk Üniversitesi Bilgisayar Mühendisliği Bölümü tarafından diğer mühendislik bölümlerinden kabul edilmiş **Çift Ana Dal (ÇAP)** ve **Yan Dal (YDP)** öğrencilerinin akademik süreçlerini resmi yönergelere uygun biçimde izlemek amacıyla geliştirilmiştir. (Başvuru ve öğrenci seçimi sistem dışında fakülte tarafından yapılır; sistem kabul edilmiş öğrencilerin intibak, ders takibi, belge ve mezuniyet/ilişik kesme süreçlerini yönetir.)
 
-### Key Highlights
-* **Multi-Role Server RBAC:** Strict separation of duties between **Coordinator**, **Student**, and **Department Head (Read-Only)**.
-* **Curriculum Protocol Engine:** Enforces the official 135-ECTS Electrical & Electronics $\rightarrow$ Computer Engineering protocol (20 core courses, 8 technical electives, and conditional footnote exemptions).
-* **Automated Official FORM01 Generation:** Direct, client-side/server-side generation of the faculty's official `.docx` course registration form using valid Word XML templating.
-* **Dual GPA Tracking & Academic Warnings:** Automatic monitoring of Selçuk University Senate by-laws (2.50 GPA probation warning, 2.72 dismissal threshold).
-* **Document Verification Flow:** Grade entry is locked until the student's primary departmental transcript is verified and approved.
-* **Security & Immutability:** `bcrypt` (cost 12) password hashing, 5-attempt brute-force lockout, IDOR-protected binary downloads, and immutable append-only audit logging. No physical record deletions (soft-deletes only).
+### Temel Yetenekler
+* **Sunucu Taraflı Rol Ayrımı (RBAC):** **Koordinatör**, **Öğrenci** ve **Bölüm Başkanı (Salt-Okunur)** rolleri her Next.js Server Component ve Server Action içinde zorunlu kılınmıştır. Yetkisiz erişimlerde özel `HTTP 403 /erisim-yok` sayfası gösterilir.
+* **Sürümlü Yönerge Motoru & Tarihsel Anlık Görüntü (Snapshot):** Tüm sayısal eşikler (ÇAP ve YDP GANO sınırları, boş dönem limitleri, kredi barajları) veritabanında `ProgramRule` tablosunda tutulur ve güncellendikçe `ProgramRuleHistory` ile sürümlenir. Öğrenci GANO kontrolleri `RuleEvaluationSnapshot` tablosunda o günkü kural sürümü ve yönerge maddesiyle dondurulur; sonraki kural değişiklikleri geçmiş değerlendirmeleri bozmaz.
+* **135 AKTS İntibak Protokolü & Öğrenciye Özel Özelleştirme:** Elektrik-Elektronik → Bilgisayar Mühendisliği protokolü (20 zorunlu ders, seçmeli yuvalar ve dipnot muafiyetleri), katalog yönetimi, koordinatörün öğrenci kartı üzerinden gerekçeli ve tarihli tekil ders ekleme/çıkarma (`StudentCourseOverride`) işlemleri.
+* **Otomatik Resmi FORM01 (.docx) Üretimi:** Koordinatör onayında fakültenin resmi Word şablonu (`documents/FORM01...docx`) sunucu tarafında doldurulup veritabanında kalıcı olarak saklanır.
+* **Onay Kilidi, Soft-Delete ve Geriye Dönük/Toplu Aktarım:** Onaylanan seçimler kilitlenir; hiçbir akademik kayıt fiziksel olarak silinmez (yalnızca pasife alma/arşivleme ve gerekçeli iptal). Mevcut öğrenciler için geriye dönük not girişi ve CSV ile toplu öğrenci aktarımı (`parseStudentsCsv`) desteklenir.
+* **İzlenebilir Belge Talepleri, Sürümleme & Mesajlaşma:** Koordinatör öğrenciden son tarihli ek belge talep edebilir (`REQUESTED → UPLOADED → APPROVED/REJECTED`), belgeler eski sürümü koruyarak sürümleyebilir, yazışmalara dosya eki eklenebilir ve okunmamış mesaj bildirimleri izlenir.
 
 ---
 
-## 🚀 Quick Start (Installation & Setup)
+## 🐳 Docker ile Çalıştırma ve Temiz Ortam Kurulumu
 
-### Prerequisites
-* **Node.js** (v18.0.0 or higher, tested on Node 20 & Node 24)
-* **npm** (v9+ or v11+)
-* **Git**
+Proje, temiz bir ortamda veritabanı ve uygulama ile birlikte tek komutla ayağa kalkacak şekilde Dockerize edilmiştir (`Dockerfile` + `docker-compose.yml`).
 
-### 1. Clone the Repository
+### 1. Tek Komutla Başlatma (PostgreSQL + Next.js)
 ```bash
 git clone https://github.com/arminhere/cap-ydp-otomasyon.git
 cd cap-ydp-otomasyon
+docker compose up --build
 ```
+Bu komut:
+1. `postgres:16-alpine` veritabanı servisini başlatır ve sağlık kontrolünü (`pg_isready`) bekler.
+2. Multi-stage `Dockerfile` ile uygulamayı derler.
+3. Konteyner açılışında şemayı otomatik uygular (`npx prisma db push`), başlangıç verilerini yükler (`npm run db:seed`) ve uygulamayı `3000` portunda başlatır.
 
-### 2. Install Dependencies
+Uygulamaya tarayıcıdan **[http://localhost:3000](http://localhost:3000)** adresinden erişebilirsiniz.
+
+### 2. Sıfırdan Temiz Ortam Testi (Volume Sıfırlama)
+Önceden kalan verileri tamamen temizleyip sıfırdan kurulumu doğrulamak için:
 ```bash
-npm install
+docker compose down -v
+docker compose up --build
 ```
-
-### 3. Configure Environment Variables
-Create your local `.env` file by copying the provided `.env.example`:
-
-**Windows PowerShell:**
-```powershell
-Copy-Item .env.example .env
-```
-
-**macOS / Linux:**
-```bash
-cp .env.example .env
-```
-
-*The database is configured for PostgreSQL (Neon Serverless PostgreSQL). Ensure your `DATABASE_URL` is set in `.env`.*
-
-### 4. Initialize & Seed the Database
-Apply the schema and populate all official protocols, courses, and demo test accounts:
-
-```bash
-# 1. Push schema tables to the database
-npm run db:push
-
-# 2. Generate Prisma Client
-npm run db:generate
-
-# 3. Seed with official ÇAP protocol, course catalog, and test users
-npm run db:seed
-```
-
-### 5. Start the Development Server
-```bash
-npm run dev
-```
-Open **[http://localhost:3000](http://localhost:3000)** in your browser.
 
 ---
 
-## 🔑 Pre-Configured Test Accounts
+## 🚀 Yerel Geliştirme Ortamı Kurulumu (Local Setup)
 
-All accounts use strictly synthetic data. You can log in using these credentials or click the **One-Click Quick-Fill** buttons on the login page:
+### Gereksinimler
+* **Node.js** (v20+)
+* **PostgreSQL** (Neon Cloud veya yerel PostgreSQL)
 
-| Role | Email | Password | Access Rights |
+### Adımlar
+1. **Depoyu klonlayın ve bağımlılıkları kurun:**
+   ```bash
+   git clone https://github.com/arminhere/cap-ydp-otomasyon.git
+   cd cap-ydp-otomasyon
+   npm install
+   ```
+2. **Ortam değişkenlerini ayarlayın:**
+   ```bash
+   cp .env.example .env   # Windows PowerShell: Copy-Item .env.example .env
+   ```
+   `.env` dosyasında `DATABASE_URL` ve güçlü bir `AUTH_SECRET` değerinin tanımlı olduğundan emin olun.
+3. **Veritabanı şemasını uygulayın ve sentetik verileri yükleyin:**
+   ```bash
+   npm run db:push
+   npm run db:generate
+   npm run db:seed
+   ```
+4. **Uygulamayı başlatın:**
+   ```bash
+   npm run dev
+   ```
+
+---
+
+## 🔑 Değerlendirme ve Test Hesapları (Sentetik Veri)
+
+Canlı ve Docker ortamlarında gerçek kişilere ait veri bulunmaz. Her rol için birbirinden farklı güçlü şifreler tanımlanmıştır (giriş ekranındaki **Hızlı Doldur** butonları ile de tek tıkla doldurulabilir):
+
+| Rol | E-posta | Şifre | Yetki Kapsamı |
 | :--- | :--- | :--- | :--- |
-| **Coordinator (Koordinatör)** | `koordinator@selcuk.edu.tr` | `Test1234!` | Full administrative management, enrollment, grade finalization, approval desk. |
-| **Student (Öğrenci)** | `ogrenci@ogr.selcuk.edu.tr` | `Test1234!` | Personal course selection, FORM01 download, transcript upload, progress matrix. |
-| **Department Head (Bölüm Başkanı)** | `baskan@selcuk.edu.tr` | `Test1234!` | Read-only executive analytics and immutable audit log inspection. |
+| **Koordinatör** | `koordinator@selcuk.edu.tr` | `SelcukKoor!2026#` | Öğrenci kaydı, CSV aktarım, intibak özelleştirme, kural sürümleme, onay/not girişi, idari kararlar. |
+| **Öğrenci** | `ogrenci@ogr.selcuk.edu.tr` | `SelcukOgr@2026$` | Ders seçimi, katalog arama/talep, FORM01 indirme, belge yükleme/sürümleme, mesajlaşma. |
+| **Bölüm Başkanı** | `baskan@selcuk.edu.tr` | `SelcukBsk&2026%` | Salt-okunur genel bakış, öğrenci kütüğü ve değiştirilemez denetim günlüğü (`AuditLog`) izleme. |
 
 ---
 
-## 🛠 Available NPM Scripts
+## 🏗️ Mimari ve Veri Modeli (Architecture & Data Model)
 
-| Command | Description |
-| :--- | :--- |
-| `npm run dev` | Starts the Next.js development server with hot-reload on `localhost:3000`. |
-| `npm run build` | Compiles the optimized production bundle. |
-| `npm start` | Runs the compiled production server. |
-| `npm run db:push` | Synchronizes the Prisma schema with your database. |
-| `npm run db:generate` | Generates the typed Prisma Client. |
-| `npm run db:seed` | Inserts official protocols, courses, and demo accounts into the database. |
-| `npm test` | Runs the full automated test suite (7/7 passing unit and E2E integration tests). |
-| `npx prisma studio` | Opens an interactive visual database browser at `http://localhost:5555`. |
+* **Sunucu Mimarisi:** Next.js 14 App Router + React Server Components + Next.js Server Actions + Prisma ORM 5 + PostgreSQL.
+* **Veri Modeli (18 İlişkisel Tablo):**
+  * *Kimlik & Yetki:* `User`, `AuthToken`
+  * *Akademik Yapı:* `HomeDepartment`, `Program`, `Protocol`, `ProtocolItem`, `Course`, `AcademicTerm`
+  * *Öğrenci & İntibak:* `Student`, `ProgramEnrollment`, `StudentCourseOverride`, `CourseSelectionRequest`, `CourseSelectionItem`, `CourseAttempt`, `TermAcademicStatus`
+  * *Belge & İletişim:* `Document` (`bytea` içerik + `supersedesId` sürümleme), `DocumentRequest`, `MessageThread`, `Message`
+  * *Yönetişim & Mevzuat:* `ProgramRule`, `ProgramRuleHistory`, `RuleEvaluationSnapshot`, `AuditLog`
 
 ---
 
-## 📂 Project Structure
+## 🔒 Güvenlik Önlemleri ve Kendi Test Ortamımızda Yapılan Sızma Testleri
 
+### Alınan Güvenlik Önlemleri
+1. **Sunucu Tarafı RBAC ve `/erisim-yok` (HTTP 403):** Tüm sayfalar ve Server Action'lar sunucu tarafında oturum ve rol doğrulaması yapar. Yetkisiz rol yönlendirmeleri `403 Erişim Yok` sayfasına düşer; Bölüm Başkanı tüm yazma işlemlerinden sunucu tarafında engellenir.
+2. **Nesne Düzeyi Yetkilendirme (IDOR Koruması):** `/api/documents/[id]/download` uç noktası ve tüm öğrenci işlemleri, öğrencinin yalnızca kendi `studentId` kaydına erişmesine izin verir.
+3. **Kimlik Doğrulama & Kaba Kuvvet Koruması:** `bcrypt` (cost 12) parola özeti, zamanlama saldırısı önlemi (olmayan kullanıcıda sahte bcrypt karşılaştırması), 5 hatalı denemede 15 dakikalık hesap kilidi, `HMAC SHA-256` imzalı `HttpOnly; SameSite=Lax` çerezler, pasif (`DISABLED`) hesap engeli ve en az 10 karakterli karmaşık parola politikası (`validatePasswordStrength`).
+4. **Yüklenen Dosya İçerik & Sihirli Bayt (Magic-Byte) Doğrulaması:** `validateUploadedFile` yalnızca MIME tipine güvenmez; PDF (`%PDF-`), PNG, JPEG ve DOCX (ZIP yapısı + `[Content_Types].xml`) sihirli baytlarını denetler, çift uzantılı/çalıştırılabilir dosyaları (`.exe`, `.html`, `.svg`, vb.), PDF içi `/JavaScript` / `/Launch` betiklerini ve makro içeren DOCX (`word/vbaProject.bin`) dosyalarını engeller.
+5. **HTTP Güvenlik Başlıkları & Hata Maskeleme:** `next.config.mjs` ve indirme uç noktasında `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy` başlıkları uygulanır; özel `error.tsx` ve `sanitizeErrorMessage` ile yığın izleri ve veritabanı hataları dışarı sızdırılmaz.
+6. **Soft-Delete & Değiştirilemez Denetim Günlüğü:** Hiçbir kayıt fiziksel olarak silinmez (`ARCHIVE_STUDENT` ile hesap pasife alınır ve tüm geçmiş korunur); her işlem aktör, zaman damgası, IP ve önceki/sonraki JSON farkıyla `AuditLog` tablosuna yazılır.
+
+### Kendi Test Ortamımızda Yapılan Sızma ve Doğrulama Testleri
+* **Yetki Sınır Testleri (RBAC & IDOR):** Öğrenci oturumu ile koordinatör/bölüm başkanı rotalarına erişim ve başka öğrenci ID'si ile belge indirme denemelerinin sunucu tarafından `403` / `/erisim-yok` ile reddedildiği doğrulanmıştır.
+* **Oturum Çerezi Bütünlük Testi (`auth.test.ts`):** İmzalanmış oturum çerezinin payload kısmındaki rol alanı (`COORDINATOR` → `DEPARTMENT_HEAD`) değiştirildiğinde `verifySession` tarafından `null` dönerek reddedildiği test edilmiştir.
+* **Dosya Sahteciliği (File Spoofing) & Zararlı İçerik Testi (`security.test.ts`):** `.pdf` uzantılı sahte HTML/JS dosyası, `/JavaScript` gömülü PDF ve çift uzantılı (`shell.html.pdf`) yüklemelerin `validateUploadedFile` tarafından engellendiği doğrulanmıştır.
+* **Zayıf Parola & Kaba Kuvvet Testleri (`security.test.ts`, `auth.test.ts`):** Ortak/zayıf şifrelerin reddedildiği ve hatalı girişlerde kullanıcı varlığını sızdırmayan tek tip hata mesajı döndüğü doğrulanmıştır.
+
+---
+
+## 🧪 Otomatik Testler
+
+```bash
+npm test
 ```
-├── documents/                     # Official Faculty PDFs and FORM01 .docx templates
-│   ├── FORM01 - Ders Kayıt Formu_04062026120421.docx
-│   └── Protokol - Elektrik-Elektronikten Bilgisayara_04062026120421.pdf
-├── prisma/                        # Database layer
-│   ├── schema.prisma              # 15 relational tables & indexes
-│   └── seed.ts                    # Bootstrap data (135 ECTS protocol, catalog, users)
-├── src/
-│   ├── actions/                   # Next.js Server Actions (course selections, grades, messages)
-│   ├── app/                       # App Router routes and pages
-│   │   ├── (auth)/login/          # Login page with quick-fill credentials
-│   │   ├── (dashboard)/
-│   │   │   ├── koordinator/       # Coordinator roster, student card, approvals, protocols
-│   │   │   ├── ogrenci/           # Course selection, FORM01 download, progress matrix, documents
-│   │   │   ├── bolum-baskani/     # Read-only analytics & immutable audit logs
-│   │   │   └── sifre-degistir/    # Self-service password change
-│   │   └── api/documents/[id]/download/ # Protected binary stream endpoint (IDOR defense)
-│   ├── components/                # Reusable UI components (Navbar, badges, layout)
-│   └── lib/                       # Core business logic
-│       ├── auth.ts                # bcrypt hashing, brute-force defense, token crypto
-│       ├── session.ts             # Cookie management & server role gate
-│       ├── rules.ts               # GPA calculation, 2.50 warning, 2.72 dismissal engine
-│       ├── docx.ts                # Official FORM01 .docx population engine
-│       ├── pdf.ts                 # Adobe PDF 1.4 compliant generator
-│       ├── audit.ts               # Immutable action logger
-│       └── __tests__/             # Automated unit and E2E workflow tests
-├── .env.example                   # Environment configuration template
-└── package.json
-```
+* **11/11 test geçmektedir** (`academic_rules.test.ts`, `auth.test.ts`, `change_password.test.ts`, `docx.test.ts`, `e2e_workflows.test.ts`, `security.test.ts`, `p1_features.test.ts`).
 
 ---
 
-## 🔒 Security & Data Integrity
-
-1. **Object-Level Authorization (IDOR Defense):** Document downloads are protected on the server; students cannot access another student's files by altering IDs.
-2. **Brute-Force Lockout:** Automatically locks accounts after 5 consecutive failed login attempts.
-3. **No Physical Deletions:** All records utilize soft-deletion flags. Historical attempts and grades are preserved permanently.
-4. **Synthetic Data Only:** No real student identification numbers or private personal data are included.
-
----
-
-## 📄 License & Academic Attribution
-Developed as part of the **BMU-2 Capstone Project** for the Department of Computer Engineering at Selçuk University (2025–2026).
-All official templates and logos belong to Selçuk University.
+## 📄 Lisans ve Akademik Bilgi
+Selçuk Üniversitesi Mühendislik Fakültesi Bilgisayar Mühendisliği Bölümü **BMU-2 Bitirme/Uygulama Projesi** kapsamında geliştirilmiştir. Tüm resmi form şablonları Selçuk Üniversitesi'ne aittir.
