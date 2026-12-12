@@ -44,8 +44,9 @@ bmu_2*.txt
 emails from professor.txt
 latest update from prof.txt
 
-# Agent persistent memory
+# Agent persistent memory & local presentation materials
 brain/
+presentation/
 AGENTS.md
 CLAUDE.md
 
