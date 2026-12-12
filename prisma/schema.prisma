@@ -75,6 +75,7 @@ model Student {
   enrollments       ProgramEnrollment[]
   documents         Document[]
   messageThreads    MessageThread[]
+  documentRequests  DocumentRequest[]
 
   @@index([mainStudentNo])
   @@index([programStudentNo])
@@ -122,9 +123,10 @@ model Course {
   practiceHours  Int                   @default(0)
   isActive       Boolean               @default(true)
 
-  protocolItems  ProtocolItem[]
-  attempts       CourseAttempt[]
-  selectionItems CourseSelectionItem[]
+  protocolItems    ProtocolItem[]
+  attempts         CourseAttempt[]
+  selectionItems   CourseSelectionItem[]
+  studentOverrides StudentCourseOverride[]
 }
 
 model ProtocolItem {
@@ -184,6 +186,7 @@ model ProgramEnrollment {
   termStatuses      TermAcademicStatus[]
   documents         Document[]
   ruleEvaluations   RuleEvaluationSnapshot[]
+  courseOverrides   StudentCourseOverride[]
 
   @@unique([studentId, programId])
 }
@@ -378,4 +381,36 @@ model RuleEvaluationSnapshot {
   emptyTermStreak   Int               @default(0)
 
   @@index([enrollmentId, evaluatedAt])
+}
+
+model StudentCourseOverride {
+  id           String            @id @default(cuid())
+  enrollmentId String
+  enrollment   ProgramEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  courseId     String
+  course       Course            @relation(fields: [courseId], references: [id])
+  action       String            // ADD | REMOVE
+  reason       String
+  effectiveAt  DateTime          @default(now())
+  createdBy    String
+  createdAt    DateTime          @default(now())
+
+  @@index([enrollmentId, courseId])
+}
+
+model DocumentRequest {
+  id                  String    @id @default(cuid())
+  studentId           String
+  student             Student   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  documentType        String
+  title               String
+  note                String?
+  dueDate             DateTime?
+  status              String    @default("REQUESTED") // REQUESTED | UPLOADED | APPROVED | REJECTED
+  requestedBy         String
+  fulfilledDocumentId String?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  @@index([studentId, status])
 }

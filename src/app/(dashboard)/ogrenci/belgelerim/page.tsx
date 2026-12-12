@@ -1,6 +1,6 @@
 import { requireUserWithRole } from "@/lib/session";
 import { db } from "@/lib/db";
-import { FileCheck, UploadCloud, Download, AlertCircle, FileText } from "lucide-react";
+import { FileCheck, UploadCloud, Download, AlertCircle, FileText, RefreshCw, ClipboardList } from "lucide-react";
 import { uploadDocumentAction } from "@/actions/documentActions";
 
 export default async function StudentDocumentsPage() {
@@ -10,6 +10,9 @@ export default async function StudentDocumentsPage() {
     include: {
       documents: {
         orderBy: { uploadedAt: "desc" },
+      },
+      documentRequests: {
+        orderBy: { createdAt: "desc" },
       },
     },
   });
@@ -32,6 +35,84 @@ export default async function StudentDocumentsPage() {
           <strong className="font-semibold">Zorunlu Yönerge Kuralı:</strong> Her dönem sonunda bölümümüzden aldığınız derslerin güncel ÇAP/YDP transkript belgesini sisteme yüklemeniz zorunludur. Bu belge yüklenip onaylanmadan dönem sonu harf notlarınız kesinleşemez ve onaylanamaz.
         </div>
       </div>
+
+      {/* Trackable Coordinator Document Requests */}
+      {student?.documentRequests && student.documentRequests.length > 0 && (
+        <div className="bg-white rounded-xl border border-amber-200 shadow-sm p-6 space-y-4">
+          <h2 className="text-base font-semibold text-slate-800 flex items-center gap-2">
+            <ClipboardList className="w-5 h-5 text-amber-600" /> Koordinatör Belge Talepleri ({student.documentRequests.length})
+          </h2>
+
+          <div className="divide-y divide-slate-100 text-sm">
+            {student.documentRequests.map((req) => {
+              const reqBadge =
+                req.status === "APPROVED"
+                  ? "bg-emerald-100 text-emerald-800"
+                  : req.status === "REJECTED"
+                  ? "bg-red-100 text-red-800"
+                  : req.status === "UPLOADED"
+                  ? "bg-blue-100 text-blue-800"
+                  : "bg-amber-100 text-amber-800";
+              const reqLabel =
+                req.status === "APPROVED"
+                  ? "ONAYLANDI"
+                  : req.status === "REJECTED"
+                  ? "REDDEDİLDİ"
+                  : req.status === "UPLOADED"
+                  ? "YÜKLENDİ (İNCELEMEDE)"
+                  : "İSTENDİ";
+
+              return (
+                <div key={req.id} className="py-3.5 space-y-2.5">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                      <div className="font-semibold text-slate-900 flex items-center gap-2">
+                        {req.title}
+                        <span className={`text-[10px] px-2 py-0.5 rounded font-bold ${reqBadge}`}>
+                          {reqLabel}
+                        </span>
+                      </div>
+                      {req.note && <p className="text-xs text-slate-500 mt-0.5">{req.note}</p>}
+                      {req.dueDate && (
+                        <p className="text-[11px] text-amber-700 font-medium mt-0.5">
+                          Son Teslim Tarihi: {new Date(req.dueDate).toLocaleDateString("tr-TR")}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  {(req.status === "REQUESTED" || req.status === "REJECTED") && (
+                    <form
+                      action={async (formData) => {
+                        "use server";
+                        await uploadDocumentAction(formData);
+                      }}
+                      className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 p-3 bg-amber-50/50 rounded-lg border border-amber-200/80"
+                    >
+                      <input type="hidden" name="requestId" value={req.id} />
+                      <input type="hidden" name="documentType" value={req.documentType} />
+                      <input type="hidden" name="label" value={req.title} />
+                      <input
+                        type="file"
+                        name="file"
+                        required
+                        accept=".pdf,.docx,.png,.jpg,.jpeg"
+                        className="flex-1 text-xs file:mr-2 file:py-1 file:px-2.5 file:rounded file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100"
+                      />
+                      <button
+                        type="submit"
+                        className="px-3.5 py-1.5 bg-blue-700 hover:bg-blue-800 text-white rounded-lg text-xs font-semibold transition"
+                      >
+                        Talep Edilen Belgeyi Yükle
+                      </button>
+                    </form>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Upload Form */}
       <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6">
@@ -112,8 +193,13 @@ export default async function StudentDocumentsPage() {
             {student.documents.map((doc) => (
               <div key={doc.id} className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="space-y-0.5">
-                  <div className="font-semibold text-slate-900 flex items-center gap-2">
+                  <div className="font-semibold text-slate-900 flex flex-wrap items-center gap-2">
                     <FileText className="w-4 h-4 text-blue-600" /> {doc.label}
+                    {doc.supersedesId && (
+                      <span className="text-[10px] px-2 py-0.5 rounded font-bold bg-blue-100 text-blue-800">
+                        Güncel Sürüm
+                      </span>
+                    )}
                     <span className={`text-[10px] px-2 py-0.5 rounded font-bold ${
                       doc.approvalStatus === "APPROVED"
                         ? "bg-emerald-100 text-emerald-800"
@@ -132,6 +218,35 @@ export default async function StudentDocumentsPage() {
                       Koordinatör Notu: {doc.reviewNote}
                     </div>
                   )}
+                  <details className="pt-1">
+                    <summary className="cursor-pointer text-[11px] font-medium text-blue-700 hover:underline inline-flex items-center gap-1 select-none">
+                      <RefreshCw className="w-3 h-3" /> Yeni Sürüm Yükle (Eski sürüm arşivde korunur)
+                    </summary>
+                    <form
+                      action={async (formData) => {
+                        "use server";
+                        await uploadDocumentAction(formData);
+                      }}
+                      className="mt-2 flex flex-col sm:flex-row items-stretch sm:items-center gap-2 p-2.5 bg-slate-50 rounded-lg border border-slate-200"
+                    >
+                      <input type="hidden" name="supersedesId" value={doc.id} />
+                      <input type="hidden" name="documentType" value={doc.documentType} />
+                      <input type="hidden" name="label" value={`${doc.label} (Yeni Sürüm)`} />
+                      <input
+                        type="file"
+                        name="file"
+                        required
+                        accept=".pdf,.docx,.png,.jpg,.jpeg"
+                        className="flex-1 text-xs"
+                      />
+                      <button
+                        type="submit"
+                        className="px-3 py-1 bg-blue-700 hover:bg-blue-800 text-white rounded text-xs font-semibold"
+                      >
+                        Yükle
+                      </button>
+                    </form>
+                  </details>
                 </div>
 
                 <a

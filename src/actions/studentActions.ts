@@ -7,6 +7,7 @@ import { requireUserWithRole, getCurrentUser } from "@/lib/session";
 import { hashPassword } from "@/lib/auth";
 import { logAudit } from "@/lib/audit";
 import { generateStrongTempPassword } from "@/lib/security";
+import { parseStudentsCsv } from "@/lib/csv";
 
 const createStudentSchema = z.object({
   firstName: z.string().min(2, "Ad en az 2 karakter olmalıdır."),
@@ -295,4 +296,115 @@ export async function deleteStudentAction(studentId: string, reason?: string) {
   revalidatePath("/bolum-baskani/genel-bakis");
 
   return { success: true };
+}
+
+export async function importStudentsCsvAction(formData: FormData) {
+  const actor = await requireUserWithRole(["COORDINATOR"]);
+
+  const csvFile = formData.get("csvFile") as File | null;
+  const homeDepartmentId = (formData.get("homeDepartmentId") as string | null) || "";
+  const programId = (formData.get("programId") as string | null) || "";
+  const protocolId = (formData.get("protocolId") as string | null) || "";
+
+  if (!homeDepartmentId || !programId || !protocolId) {
+    return { error: "Ana dal bölümü, program ve protokol seçimi zorunludur." };
+  }
+
+  if (!csvFile || csvFile.size === 0) {
+    return { error: "Lütfen yüklenecek bir CSV dosyası seçiniz." };
+  }
+
+  if (csvFile.size > 2 * 1024 * 1024) {
+    return { error: "CSV dosyası 2MB sınırını aşamaz." };
+  }
+
+  const text = await csvFile.text();
+  const { validRows, errors } = parseStudentsCsv(text);
+
+  let importedCount = 0;
+  let skippedCount = 0;
+  const rowErrors = [...errors];
+
+  for (const row of validRows) {
+    const cleanEmail = row.email.trim().toLowerCase();
+    const existing = await db.user.findUnique({ where: { email: cleanEmail } });
+    const existingNo = await db.student.findFirst({
+      where: {
+        OR: [
+          { mainStudentNo: row.mainStudentNo },
+          { programStudentNo: row.programStudentNo },
+        ],
+      },
+    });
+
+    if (existing || existingNo) {
+      skippedCount++;
+      rowErrors.push(`Atlandı (${cleanEmail} / ${row.programStudentNo}): Sistemde zaten kayıtlı.`);
+      continue;
+    }
+
+    const tempPassword = generateStrongTempPassword();
+    const passwordHash = await hashPassword(tempPassword);
+
+    await db.$transaction(async (tx) => {
+      const user = await tx.user.create({
+        data: {
+          email: cleanEmail,
+          passwordHash,
+          role: "STUDENT",
+          status: "ACTIVE",
+        },
+      });
+
+      const student = await tx.student.create({
+        data: {
+          userId: user.id,
+          firstName: row.firstName.trim(),
+          lastName: row.lastName.trim(),
+          mainStudentNo: row.mainStudentNo.trim(),
+          programStudentNo: row.programStudentNo.trim(),
+          homeDepartmentId,
+          advisorName: row.advisorName.trim(),
+          admissionSemester: row.admissionSemester,
+          admissionGano: row.admissionGano,
+          admissionType: row.admissionType,
+        },
+      });
+
+      await tx.programEnrollment.create({
+        data: {
+          studentId: student.id,
+          programId,
+          protocolId,
+          status: "ACTIVE",
+        },
+      });
+    });
+
+    importedCount++;
+  }
+
+  await logAudit({
+    actorId: actor.id,
+    action: "BULK_IMPORT_STUDENTS",
+    entityType: "Student",
+    entityId: actor.id,
+    after: {
+      importedCount,
+      skippedCount,
+      errorCount: rowErrors.length,
+      homeDepartmentId,
+      programId,
+      protocolId,
+    },
+  });
+
+  revalidatePath("/koordinator/ogrenciler");
+  revalidatePath("/koordinator");
+  return {
+    success: true,
+    importedCount,
+    skippedCount,
+    errors: rowErrors,
+  };
 }

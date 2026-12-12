@@ -1,6 +1,6 @@
 import { db } from "@/lib/db";
 import { BookOpen, Layers, CheckCircle, PlusCircle, Power, Check, AlertCircle } from "lucide-react";
-import { createCourseAction, toggleCourseActiveAction } from "@/actions/courseActions";
+import { createCourseAction, toggleCourseActiveAction, updateCourseAction } from "@/actions/courseActions";
 
 export default async function CoordinatorProtocolsPage() {
   const protocols = await db.protocol.findMany({
@@ -168,47 +168,88 @@ export default async function CoordinatorProtocolsPage() {
           {courses.map((c) => (
             <div
               key={c.id}
-              className={`p-3 rounded-lg border flex justify-between items-center transition ${
+              className={`p-3 rounded-lg border space-y-2 transition ${
                 c.isActive
                   ? "bg-white border-slate-200 shadow-sm"
                   : "bg-slate-100 border-slate-300 opacity-60"
               }`}
             >
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="font-mono font-bold text-blue-900 block">{c.code}</span>
-                  {!c.isActive && (
-                    <span className="px-1.5 py-0.2 rounded bg-slate-300 text-slate-700 font-bold text-[10px]">
-                      PASİF
-                    </span>
-                  )}
+              <div className="flex justify-between items-center gap-2">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono font-bold text-blue-900 block">{c.code}</span>
+                    {!c.isActive && (
+                      <span className="px-1.5 py-0.2 rounded bg-slate-300 text-slate-700 font-bold text-[10px]">
+                        PASİF
+                      </span>
+                    )}
+                  </div>
+                  <span className="text-slate-700 font-medium block mt-0.5">{c.name}</span>
                 </div>
-                <span className="text-slate-700 font-medium block mt-0.5">{c.name}</span>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="px-2 py-0.5 bg-slate-50 border border-slate-200 rounded font-bold text-slate-700">
+                    {c.akts} AKTS
+                  </span>
+                  <form
+                    action={async () => {
+                      "use server";
+                      await toggleCourseActiveAction(c.id);
+                    }}
+                  >
+                    <button
+                      type="submit"
+                      title={c.isActive ? "Dersi Pasife Al" : "Dersi Aktifleştir"}
+                      className={`p-1.5 rounded border transition ${
+                        c.isActive
+                          ? "text-slate-500 hover:text-red-600 hover:bg-red-50 border-slate-200"
+                          : "text-emerald-700 hover:bg-emerald-100 border-emerald-300 bg-emerald-50"
+                      }`}
+                    >
+                      <Power className="w-3.5 h-3.5" />
+                    </button>
+                  </form>
+                </div>
               </div>
 
-              <div className="flex items-center gap-2">
-                <span className="px-2 py-0.5 bg-slate-50 border border-slate-200 rounded font-bold text-slate-700">
-                  {c.akts} AKTS
-                </span>
+              <details className="pt-1 border-t border-slate-100">
+                <summary className="cursor-pointer text-[11px] font-semibold text-blue-700 hover:underline select-none">
+                  Düzenle
+                </summary>
                 <form
-                  action={async () => {
+                  action={async (formData) => {
                     "use server";
-                    await toggleCourseActiveAction(c.id);
+                    await updateCourseAction(c.id, formData);
                   }}
+                  className="mt-2 space-y-2"
                 >
-                  <button
-                    type="submit"
-                    title={c.isActive ? "Dersi Pasife Al" : "Dersi Aktifleştir"}
-                    className={`p-1.5 rounded border transition ${
-                      c.isActive
-                        ? "text-slate-500 hover:text-red-600 hover:bg-red-50 border-slate-200"
-                        : "text-emerald-700 hover:bg-emerald-100 border-emerald-300 bg-emerald-50"
-                    }`}
-                  >
-                    <Power className="w-3.5 h-3.5" />
-                  </button>
+                  <input
+                    type="text"
+                    name="name"
+                    required
+                    defaultValue={c.name}
+                    className="w-full px-2 py-1 border border-slate-300 rounded text-xs bg-white outline-none focus:ring-1 focus:ring-blue-600"
+                  />
+                  <div className="flex items-center gap-2">
+                    <label className="text-[11px] text-slate-500">AKTS:</label>
+                    <input
+                      type="number"
+                      name="akts"
+                      min={1}
+                      max={30}
+                      required
+                      defaultValue={c.akts}
+                      className="w-16 px-2 py-1 border border-slate-300 rounded text-xs text-center font-bold bg-white outline-none focus:ring-1 focus:ring-blue-600"
+                    />
+                    <button
+                      type="submit"
+                      className="ml-auto px-2.5 py-1 bg-blue-700 hover:bg-blue-800 text-white rounded text-[11px] font-semibold transition"
+                    >
+                      Kaydet
+                    </button>
+                  </div>
                 </form>
-              </div>
+              </details>
             </div>
           ))}
         </div>

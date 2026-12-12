@@ -41,9 +41,11 @@ const departmentHeadNav: NavItem[] = [
 export function NavLinks({
   role,
   roleTitle,
+  unreadCount = 0,
 }: {
   role: UserRole;
   roleTitle?: string;
+  unreadCount?: number;
 }) {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -78,17 +80,26 @@ export function NavLinks({
       <nav className="hidden md:flex items-center space-x-1 text-sm md:mr-auto md:ml-8">
         {items.map((item) => {
           const active = isItemActive(item);
+          const showBadge =
+            unreadCount > 0 &&
+            ((role === "STUDENT" && item.href === "/ogrenci/mesajlar") ||
+              (role === "COORDINATOR" && item.href === "/koordinator/ogrenciler"));
           return (
             <Link
               key={item.href}
               href={item.href}
-              className={`px-3 py-1.5 rounded-lg text-sm transition-all duration-150 ${
+              className={`px-3 py-1.5 rounded-lg text-sm transition-all duration-150 inline-flex items-center gap-1.5 ${
                 active
                   ? "bg-blue-50 text-blue-700 font-semibold shadow-xs"
                   : "text-slate-600 hover:text-slate-900 hover:bg-slate-100/70 font-medium"
               }`}
             >
-              {item.label}
+              <span>{item.label}</span>
+              {showBadge && (
+                <span className="px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-amber-500 text-white">
+                  {unreadCount}
+                </span>
+              )}
             </Link>
           );
         })}

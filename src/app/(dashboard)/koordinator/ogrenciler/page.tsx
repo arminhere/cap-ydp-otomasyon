@@ -1,7 +1,7 @@
 import { db } from "@/lib/db";
 import Link from "next/link";
-import { Users, UserPlus, CheckCircle2, ArrowRight, Archive, PauseCircle, XCircle } from "lucide-react";
-import { createStudentAction } from "@/actions/studentActions";
+import { Users, UserPlus, CheckCircle2, ArrowRight, Archive, PauseCircle, XCircle, UploadCloud } from "lucide-react";
+import { createStudentAction, importStudentsCsvAction } from "@/actions/studentActions";
 import { DeleteStudentButton } from "@/components/DeleteStudentButton";
 
 export default async function CoordinatorStudentsPage() {
@@ -203,6 +203,83 @@ export default async function CoordinatorStudentsPage() {
           </div>
         </form>
       </div>
+
+      {/* Collapsible CSV Bulk Student Import */}
+      <details className="bg-white rounded-xl border border-slate-200 shadow-sm p-6">
+        <summary className="cursor-pointer text-base font-semibold text-slate-800 flex items-center gap-2 select-none">
+          <UploadCloud className="w-5 h-5 text-emerald-600" /> Toplu Öğrenci Aktarımı (CSV)
+        </summary>
+        <div className="mt-4 space-y-4 text-sm">
+          <p className="text-xs text-slate-600 leading-relaxed">
+            Mevcut veya toplu kabul edilen ÇAP/YDP öğrencilerini tek seferde sisteme aktarmak için CSV dosyası yükleyin. Her öğrenciye otomatik güçlü geçici şifre atanır ve denetim günlüğüne işlenir.
+          </p>
+          <div className="p-3 bg-slate-50 rounded-lg border border-slate-200 text-xs font-mono text-slate-700 overflow-x-auto">
+            firstName,lastName,email,mainStudentNo,programStudentNo,advisorName,admissionSemester,admissionGano,admissionType
+          </div>
+          <form
+            action={async (formData) => {
+              "use server";
+              await importStudentsCsvAction(formData);
+            }}
+            className="grid grid-cols-1 md:grid-cols-4 gap-3 text-xs"
+          >
+            <div>
+              <label className="block font-semibold text-slate-600 mb-1">Ana Dal Bölümü</label>
+              <select
+                name="homeDepartmentId"
+                required
+                className="w-full px-2.5 py-2 border border-slate-300 rounded-lg bg-white"
+              >
+                {homeDepartments.map((d) => (
+                  <option key={d.id} value={d.id}>{d.name}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block font-semibold text-slate-600 mb-1">Program</label>
+              <select
+                name="programId"
+                required
+                className="w-full px-2.5 py-2 border border-slate-300 rounded-lg bg-white"
+              >
+                {programs.map((p) => (
+                  <option key={p.id} value={p.id}>{p.name}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block font-semibold text-slate-600 mb-1">İntibak Protokolü</label>
+              <select
+                name="protocolId"
+                required
+                className="w-full px-2.5 py-2 border border-slate-300 rounded-lg bg-white"
+              >
+                {protocols.map((pr) => (
+                  <option key={pr.id} value={pr.id}>{pr.name} (v{pr.version})</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block font-semibold text-slate-600 mb-1">CSV Dosyası (Max 2MB)</label>
+              <input
+                type="file"
+                name="csvFile"
+                required
+                accept=".csv,text/csv"
+                className="w-full px-2 py-1.5 border border-slate-300 rounded-lg bg-white"
+              />
+            </div>
+            <div className="md:col-span-4 flex justify-end">
+              <button
+                type="submit"
+                className="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg font-semibold transition shadow-sm"
+              >
+                CSV ile Toplu Aktarımı Başlat
+              </button>
+            </div>
+          </form>
+        </div>
+      </details>
 
       {/* Student List Table */}
       <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">

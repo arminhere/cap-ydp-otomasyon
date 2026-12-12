@@ -19,6 +19,7 @@ import {
   FileSignature,
   ArrowLeft,
   History,
+  Paperclip,
 } from "lucide-react";
 import {
   recordGradeAction,
@@ -26,8 +27,13 @@ import {
   recordRetroactiveAttemptAction,
 } from "@/actions/gradeActions";
 import { DeleteStudentButton } from "@/components/DeleteStudentButton";
-import { reviewDocumentAction } from "@/actions/documentActions";
-import { sendMessageAction } from "@/actions/messageActions";
+import {
+  reviewDocumentAction,
+  createDocumentRequestAction,
+} from "@/actions/documentActions";
+import { sendMessageWithAttachmentAction } from "@/actions/messageActions";
+import { addStudentCourseOverrideAction } from "@/actions/courseActions";
+import { requireUserWithRole } from "@/lib/session";
 import {
   updateCoordinatorNoteAction,
   executeAdminDecisionAction,
@@ -38,6 +44,7 @@ export default async function CoordinatorStudentDetailPage({
 }: {
   params: { id: string };
 }) {
+  const actor = await requireUserWithRole(["COORDINATOR"]);
   const student = await db.student.findUnique({
     where: { id: params.id },
     include: {
@@ -63,10 +70,17 @@ export default async function CoordinatorStudentDetailPage({
             orderBy: { evaluatedAt: "desc" },
             take: 10,
           },
+          courseOverrides: {
+            include: { course: true },
+            orderBy: { createdAt: "desc" },
+          },
         },
       },
       documents: {
         orderBy: { uploadedAt: "desc" },
+      },
+      documentRequests: {
+        orderBy: { createdAt: "desc" },
       },
       messageThreads: {
         include: {
@@ -88,6 +102,17 @@ export default async function CoordinatorStudentDetailPage({
   const allTerms = await db.academicTerm.findMany({ orderBy: { startDate: "desc" } });
   const allCourses = await db.course.findMany({ where: { isActive: true }, orderBy: { code: "asc" } });
   const thread = student.messageThreads[0];
+
+  if (thread) {
+    await db.message.updateMany({
+      where: {
+        threadId: thread.id,
+        senderId: { not: actor.id },
+        isRead: false,
+      },
+      data: { isRead: true },
+    });
+  }
 
   const statusBadge =
     enrollment?.status === "ACTIVE"
@@ -319,11 +344,217 @@ export default async function CoordinatorStudentDetailPage({
             </form>
           </div>
 
-          {/* Documents Section */}
-          <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6">
-            <h2 className="text-base font-semibold text-slate-800 flex items-center gap-2 mb-4">
-              <FileText className="w-5 h-5 text-amber-600" /> Öğrenci Belge Arşivi
+          {/* Coordinator Course Customization Card */}
+          {enrollment && (
+            <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-4">
+              <div>
+                <h2 className="text-base font-semibold text-slate-800 flex items-center gap-2">
+                  <BookOpen className="w-5 h-5 text-blue-700" /> Öğrenciye Özel Ders Ekle / Çıkar (İntibak Özelleştirme)
+                </h2>
+                <p className="text-xs text-slate-500 mt-1">
+                  Öğrencinin protokol müfredatına ek ders tanımlayın veya intibak nedeniyle gerekçeli olarak ders çıkarın.
+                </p>
+              </div>
+
+              <form
+                action={async (formData) => {
+                  "use server";
+                  await addStudentCourseOverrideAction(enrollment.id, formData);
+                }}
+                className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs p-4 bg-slate-50 rounded-lg border border-slate-200"
+              >
+                <div className="sm:col-span-2">
+                  <label className="block text-slate-600 font-semibold mb-1">Katalog Dersi</label>
+                  <select
+                    name="courseId"
+                    required
+                    className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white outline-none focus:ring-1 focus:ring-blue-600"
+                  >
+                    {allCourses.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.code} - {c.name} ({c.akts} AKTS)
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-slate-600 font-semibold mb-1">İşlem</label>
+                  <select
+                    name="action"
+                    required
+                    className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white outline-none focus:ring-1 focus:ring-blue-600"
+                  >
+                    <option value="ADD">Müfredata Ekle</option>
+                    <option value="REMOVE">Müfredattan Çıkar</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-slate-600 font-semibold mb-1">Geçerlilik Tarihi</label>
+                  <input
+                    type="date"
+                    name="effectiveAt"
+                    defaultValue={new Date().toISOString().split("T")[0]}
+                    className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white outline-none focus:ring-1 focus:ring-blue-600"
+                  />
+                </div>
+
+                <div className="sm:col-span-3">
+                  <label className="block text-slate-600 font-semibold mb-1">Gerekçe (Zorunlu)</label>
+                  <input
+                    type="text"
+                    name="reason"
+                    required
+                    placeholder="Örn: Fakülte İntibak Komisyonu kararı ile muaf / ek ders tanımlandı"
+                    className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white outline-none focus:ring-1 focus:ring-blue-600"
+                  />
+                </div>
+
+                <div className="flex items-end">
+                  <button
+                    type="submit"
+                    className="w-full py-1.5 bg-blue-700 hover:bg-blue-800 text-white font-semibold rounded transition shadow-sm"
+                  >
+                    Kaydet
+                  </button>
+                </div>
+              </form>
+
+              {enrollment.courseOverrides.length > 0 && (
+                <div className="divide-y divide-slate-100 text-xs">
+                  {enrollment.courseOverrides.map((ov) => (
+                    <div key={ov.id} className="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div>
+                        <span className="font-mono font-semibold text-slate-800">{ov.course.code}</span>{" "}
+                        <span className="font-medium text-slate-700">{ov.course.name}</span>
+                        <div className="text-slate-500 mt-0.5">
+                          Gerekçe: {ov.reason} · Tarih: {new Date(ov.effectiveAt).toLocaleDateString("tr-TR")}
+                        </div>
+                      </div>
+                      <span
+                        className={`self-start sm:self-center px-2 py-0.5 rounded font-bold text-[10px] ${
+                          ov.action === "ADD"
+                            ? "bg-emerald-100 text-emerald-800"
+                            : "bg-red-100 text-red-800"
+                        }`}
+                      >
+                        {ov.action === "ADD" ? "EKLENDİ" : "ÇIKARILDI"}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Documents & Trackable Document Requests Section */}
+          <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-5">
+            <h2 className="text-base font-semibold text-slate-800 flex items-center gap-2">
+              <FileText className="w-5 h-5 text-amber-600" /> Öğrenci Belge Arşivi ve Belge Talepleri
             </h2>
+
+            {/* Trackable Document Request Creation Form */}
+            <div className="p-4 bg-slate-50 rounded-lg border border-slate-200 space-y-3">
+              <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wider">
+                Ek Belge Talebi Oluştur
+              </h3>
+              <form
+                action={async (formData) => {
+                  "use server";
+                  await createDocumentRequestAction(student.id, formData);
+                }}
+                className="grid grid-cols-1 sm:grid-cols-4 gap-2.5 text-xs"
+              >
+                <div>
+                  <label className="block text-slate-600 font-semibold mb-1">Belge Türü</label>
+                  <select
+                    name="documentType"
+                    required
+                    className="w-full px-2 py-1.5 border border-slate-300 rounded bg-white outline-none focus:ring-1 focus:ring-blue-600"
+                  >
+                    <option value="TRANSCRIPT">ÇAP / YDP Transkripti</option>
+                    <option value="MAIN_GANO_DOCUMENT">Ana Dal GANO Belgesi</option>
+                    <option value="STUDENT_CERTIFICATE">Öğrenci Belgesi</option>
+                    <option value="EXEMPTION_FORM">Muafiyet Dilekçesi</option>
+                    <option value="OTHER">Diğer Resmi Belge</option>
+                  </select>
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-slate-600 font-semibold mb-1">Talep Başlığı</label>
+                  <input
+                    type="text"
+                    name="title"
+                    required
+                    placeholder="Örn: 2026-2027 Güz Sonu Resmi Transkript"
+                    className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white outline-none focus:ring-1 focus:ring-blue-600"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-600 font-semibold mb-1">Son Tarih (İsteğe Bağlı)</label>
+                  <input
+                    type="date"
+                    name="dueDate"
+                    className="w-full px-2 py-1.5 border border-slate-300 rounded bg-white outline-none focus:ring-1 focus:ring-blue-600"
+                  />
+                </div>
+                <div className="sm:col-span-3">
+                  <input
+                    type="text"
+                    name="note"
+                    placeholder="Öğrenciye açıklama / yönlendirme notu..."
+                    className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white outline-none focus:ring-1 focus:ring-blue-600"
+                  />
+                </div>
+                <div>
+                  <button
+                    type="submit"
+                    className="w-full py-1.5 bg-amber-600 hover:bg-amber-700 text-white font-semibold rounded transition shadow-sm"
+                  >
+                    Belge İste
+                  </button>
+                </div>
+              </form>
+
+              {student.documentRequests.length > 0 && (
+                <div className="divide-y divide-slate-200 pt-2 text-xs">
+                  {student.documentRequests.map((req) => {
+                    const reqBadge =
+                      req.status === "APPROVED"
+                        ? "bg-emerald-100 text-emerald-800"
+                        : req.status === "REJECTED"
+                        ? "bg-red-100 text-red-800"
+                        : req.status === "UPLOADED"
+                        ? "bg-blue-100 text-blue-800"
+                        : "bg-amber-100 text-amber-800";
+                    const reqLabel =
+                      req.status === "APPROVED"
+                        ? "ONAYLANDI"
+                        : req.status === "REJECTED"
+                        ? "REDDEDİLDİ"
+                        : req.status === "UPLOADED"
+                        ? "YÜKLENDİ"
+                        : "İSTENDİ";
+                    return (
+                      <div key={req.id} className="py-2 flex items-center justify-between gap-2">
+                        <div>
+                          <span className="font-semibold text-slate-800">{req.title}</span>
+                          {req.dueDate && (
+                            <span className="text-slate-400 ml-2">
+                              (Son Tarih: {new Date(req.dueDate).toLocaleDateString("tr-TR")})
+                            </span>
+                          )}
+                          {req.note && <p className="text-slate-500 text-[11px]">{req.note}</p>}
+                        </div>
+                        <span className={`px-2 py-0.5 rounded font-bold text-[10px] shrink-0 ${reqBadge}`}>
+                          {reqLabel}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
 
             {student.documents.length === 0 ? (
               <p className="text-sm text-slate-400 py-4 text-center">Henüz yüklenmiş bir belge yok.</p>
@@ -540,7 +771,7 @@ export default async function CoordinatorStudentDetailPage({
                     <option value="ACTIVE">Aktif (Öğrenim devam ediyor)</option>
                     <option value="FROZEN">Donduruldu (Mazeret/Dönem İzni - m.9(ç))</option>
                     <option value="REMOVED">Kayıt Silindi (İlişik Kesildi - m.9(d)/(e))</option>
-                    <option value="COMPLETED">Mezun / Tamamlandı (m.8(c))</option>
+                    <option value="COMPLETED">Mezun / Sertifika Hak Kazandı (ÇAP m.8 / YDP m.8)</option>
                     <option value="WITHDRAWN">Kendi İsteğiyle Ayrıldı (m.9(a))</option>
                   </select>
                 </div>
@@ -622,6 +853,18 @@ export default async function CoordinatorStudentDetailPage({
                       }`}
                     >
                       <p>{m.body}</p>
+                      {m.attachmentDocumentId && (
+                        <a
+                          href={`/api/documents/${m.attachmentDocumentId}/download`}
+                          className={`mt-1.5 inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold underline ${
+                            isCoord
+                              ? "bg-blue-700 text-blue-100 hover:text-white"
+                              : "bg-slate-100 text-blue-700 hover:text-blue-900"
+                          }`}
+                        >
+                          <Paperclip className="w-3 h-3" /> Ekli Dosyayı İndir
+                        </a>
+                      )}
                       <span className={`block text-[9px] mt-1 ${isCoord ? "text-blue-200" : "text-slate-400"}`}>
                         {new Date(m.createdAt).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" })}
                       </span>
@@ -634,24 +877,32 @@ export default async function CoordinatorStudentDetailPage({
             <form
               action={async (formData) => {
                 "use server";
-                const text = formData.get("message") as string;
-                await sendMessageAction(student.id, "Danışmanlık Yazışması", text);
+                await sendMessageWithAttachmentAction(formData);
               }}
-              className="mt-3 flex gap-2"
+              className="mt-3 space-y-2"
             >
+              <input type="hidden" name="targetStudentId" value={student.id} />
+              <input type="hidden" name="subject" value="Danışmanlık Yazışması" />
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  name="message"
+                  placeholder="Öğrenciye mesaj yazın..."
+                  className="flex-1 px-3 py-1.5 border border-slate-300 rounded-lg text-xs outline-none focus:ring-1 focus:ring-blue-600"
+                />
+                <button
+                  type="submit"
+                  className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold"
+                >
+                  Gönder
+                </button>
+              </div>
               <input
-                type="text"
-                name="message"
-                required
-                placeholder="Öğrenciye mesaj yazın..."
-                className="flex-1 px-3 py-1.5 border border-slate-300 rounded-lg text-xs outline-none focus:ring-1 focus:ring-blue-600"
+                type="file"
+                name="attachment"
+                accept=".pdf,.docx,.png,.jpg,.jpeg"
+                className="w-full text-[11px] text-slate-500 file:mr-2 file:py-1 file:px-2 file:rounded file:border-0 file:text-[10px] file:font-semibold file:bg-slate-100 file:text-slate-700 hover:file:bg-slate-200"
               />
-              <button
-                type="submit"
-                className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold"
-              >
-                Gönder
-              </button>
             </form>
           </div>
 

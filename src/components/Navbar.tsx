@@ -10,15 +10,31 @@ export async function Navbar() {
 
   let displayName = user.email;
   let roleTitle = "Koordinatör";
+  let unreadMessagesCount = 0;
+
   if (user.role === "STUDENT") {
     const student = await db.student.findUnique({
       where: { userId: user.id },
-      select: { firstName: true, lastName: true },
+      select: { id: true, firstName: true, lastName: true },
     });
     if (student) {
       displayName = `${student.firstName} ${student.lastName}`;
+      unreadMessagesCount = await db.message.count({
+        where: {
+          isRead: false,
+          senderId: { not: user.id },
+          thread: { studentId: student.id },
+        },
+      });
     }
     roleTitle = `${displayName} · Öğrenci`;
+  } else if (user.role === "COORDINATOR") {
+    unreadMessagesCount = await db.message.count({
+      where: {
+        isRead: false,
+        sender: { role: "STUDENT" },
+      },
+    });
   } else if (user.role === "DEPARTMENT_HEAD") {
     roleTitle = "Bölüm Başkanı · Salt okunur";
   }
@@ -37,7 +53,7 @@ export async function Navbar() {
           </Link>
 
           {/* Navigation (Desktop links & Mobile toggle) */}
-          <NavLinks role={user.role} roleTitle={roleTitle} />
+          <NavLinks role={user.role} roleTitle={roleTitle} unreadCount={unreadMessagesCount} />
 
           {/* Desktop User Role Indicator & Logout */}
           <div className="hidden md:flex items-center gap-3 text-sm">

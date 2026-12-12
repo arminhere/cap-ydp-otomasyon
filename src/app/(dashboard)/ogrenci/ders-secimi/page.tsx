@@ -20,6 +20,10 @@ export default async function StudentCourseSelectionPage() {
           attempts: {
             where: { status: "PASSED" },
           },
+          courseOverrides: {
+            include: { course: true },
+            orderBy: { createdAt: "asc" },
+          },
         },
       },
     },
@@ -30,7 +34,7 @@ export default async function StudentCourseSelectionPage() {
   });
 
   const enrollment = student?.enrollments[0];
-  if (!enrollment || !activeTerm) {
+  if (!enrollment || !activeTerm || !student) {
     return (
       <div className="py-8">
         <p className="text-slate-600">Aktif dönem veya öğrenci kaydı bulunamadı.</p>
@@ -39,23 +43,75 @@ export default async function StudentCourseSelectionPage() {
   }
 
   // Already passed course IDs
-  const passedCourseCodes = new Set(enrollment.attempts.map((a) => a.courseId));
+  const passedCourseIds = new Set(enrollment.attempts.map((a) => a.courseId));
 
-  // Filter items: wireframe states "Geçilen ve muaf dersler listelenmez."
+  // Resolve latest coordinator override per course (chronological order)
+  const latestOverrideByCourse = new Map<
+    string,
+    { action: string; course: { id: string; code: string; name: string; akts: number } }
+  >();
+  for (const ov of enrollment.courseOverrides) {
+    latestOverrideByCourse.set(ov.courseId, {
+      action: ov.action,
+      course: ov.course,
+    });
+  }
+
+  // Filter protocol items: passed courses and coordinator-removed courses are hidden
   const availableItems = enrollment.protocol.items
     .filter((item) => {
-      if (item.course && passedCourseCodes.has(item.course.id)) return false;
+      if (item.course && passedCourseIds.has(item.course.id)) return false;
+      if (item.course) {
+        const ov = latestOverrideByCourse.get(item.course.id);
+        if (ov?.action === "REMOVE") return false;
+      }
       return true;
     })
     .map((item) => ({
       id: item.id,
-      code: item.course?.code || "[Kod]",
+      code: item.course?.code || "SEÇMELİ",
       name: item.course
         ? item.course.name
-        : item.slotLabel || "[Teknik seçmeli yuvası – ders seçin]",
+        : item.slotLabel || "Teknik Seçmeli Ders Yuvası",
       akts: item.akts,
       isElectiveSlot: !item.course,
+      isOverrideOnly: false,
     }));
+
+  // Append coordinator ADD overrides not already passed or in protocol
+  const listedCourseIds = new Set(
+    enrollment.protocol.items
+      .map((i) => i.course?.id)
+      .filter((id): id is string => Boolean(id))
+  );
+
+  Array.from(latestOverrideByCourse.entries()).forEach(([courseId, ov]) => {
+    if (
+      ov.action === "ADD" &&
+      !passedCourseIds.has(courseId) &&
+      !listedCourseIds.has(courseId)
+    ) {
+      availableItems.push({
+        id: `override-${courseId}`,
+        code: ov.course.code,
+        name: `${ov.course.name} (Koordinatör Ekledi)`,
+        akts: ov.course.akts,
+        isElectiveSlot: false,
+        isOverrideOnly: true,
+      });
+    }
+  });
+
+  const catalogCourses = await db.course.findMany({
+    where: { isActive: true },
+    orderBy: { code: "asc" },
+    select: {
+      id: true,
+      code: true,
+      name: true,
+      akts: true,
+    },
+  });
 
   const currentRequest = await db.courseSelectionRequest.findUnique({
     where: {
@@ -77,22 +133,29 @@ export default async function StudentCourseSelectionPage() {
 
   return (
     <div className="space-y-6 max-w-6xl mx-auto py-2">
-      {/* Title & Subtitle Matching Image 4 */}
+      {/* Title & Subtitle */}
       <div>
         <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Ders Seç</h1>
         <p className="text-sm text-slate-500 mt-1">
-          Dönem: [{activeTerm.academicYear} · {semesterName}] · Seçim son tarihi: [{new Date(activeTerm.selectionCloseAt).toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric" })}]
+          Dönem: {activeTerm.academicYear} · {semesterName} · Seçim son tarihi:{" "}
+          {new Date(activeTerm.selectionCloseAt).toLocaleDateString("tr-TR", {
+            day: "numeric",
+            month: "long",
+            year: "numeric",
+          })}
         </p>
       </div>
 
-      {/* Main Table & Actions */}
+      {/* Main Table, Actions & Catalog Search */}
       <CourseSelectionClient
+        studentId={student.id}
         enrollmentId={enrollment.id}
         termId={activeTerm.id}
         items={availableItems}
         initialSelectedIds={initialSelectedIds}
         isApproved={currentRequest?.status === "APPROVED"}
         form01DocId={currentRequest?.formDocumentId}
+        catalogCourses={catalogCourses}
       />
     </div>
   );
