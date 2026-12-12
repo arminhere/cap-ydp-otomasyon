@@ -116,7 +116,7 @@ export default async function CoordinatorSettingsPage() {
                     type="number"
                     step="0.01"
                     name="value"
-                    defaultValue={rule.value}
+                    defaultValue={Number(rule.value.toFixed(2))}
                     required
                     className="w-20 px-2.5 py-1.5 border border-slate-300 rounded text-sm text-center font-bold text-blue-900 outline-none focus:ring-2 focus:ring-blue-600"
                   />

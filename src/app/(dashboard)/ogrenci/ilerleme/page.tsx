@@ -114,21 +114,21 @@ export default async function StudentProgressPage() {
         <div className="bg-white p-5 rounded-lg border border-slate-200">
           <span className="text-xs text-slate-500 block font-normal">Geçilen / Muaf</span>
           <span className="text-2xl font-bold text-slate-900 mt-1 block">
-            [{passedAkts} AKTS]
+            {passedAkts} AKTS
           </span>
         </div>
 
         <div className="bg-white p-5 rounded-lg border border-slate-200">
           <span className="text-xs text-slate-500 block font-normal">Bu dönem kayıtlı</span>
           <span className="text-2xl font-bold text-slate-900 mt-1 block">
-            {enrolledAkts > 0 ? `[${enrolledAkts} AKTS]` : "[—]"}
+            {enrolledAkts > 0 ? `${enrolledAkts} AKTS` : "—"}
           </span>
         </div>
 
         <div className="bg-white p-5 rounded-lg border border-slate-200">
           <span className="text-xs text-slate-500 block font-normal">Kalan</span>
           <span className="text-2xl font-bold text-slate-900 mt-1 block">
-            [{remainingAkts} AKTS]
+            {remainingAkts} AKTS
           </span>
         </div>
       </div>
@@ -177,10 +177,10 @@ export default async function StudentProgressPage() {
                 return (
                   <tr key={item.id} className="hover:bg-slate-50/70 transition">
                     <td className="py-3 px-4 text-slate-800 font-mono text-xs">
-                      {courseCode || "[Kod]"}
+                      {courseCode || "SEÇMELİ"}
                     </td>
                     <td className="py-3 px-4 text-slate-800 font-medium">
-                      <div>{course ? course.name : item.slotLabel || "[Teknik seçmeli yuvası]"}</div>
+                      <div>{course ? course.name : item.slotLabel || "Teknik Seçmeli Ders Yuvası"}</div>
                       {courseAttempts.length > 1 && (
                         <div className="mt-1 text-[11px] text-slate-500 flex flex-wrap items-center gap-1.5">
                           <span className="font-semibold text-slate-600">Tekrar:</span>
@@ -193,7 +193,7 @@ export default async function StudentProgressPage() {
                       )}
                     </td>
                     <td className="py-3 px-4 text-slate-600">
-                      [{item.akts}]
+                      {item.akts}
                     </td>
                     <td className="py-3 px-4 text-slate-800 font-medium">
                       {letterGradeText}
@@ -284,7 +284,7 @@ export default async function StudentProgressPage() {
         )}
       </div>
 
-      {/* Bottom Link & Disclaimer */}
+      {/* Bottom Link */}
       <div className="pt-1 text-sm text-slate-500">
         <Link
           href={form01Doc ? `/api/documents/${form01Doc.id}/download` : "/ogrenci/ders-secimi"}
@@ -292,7 +292,6 @@ export default async function StudentProgressPage() {
         >
           FORM01 indir
         </Link>
-        <span className="text-slate-400"> · Yer tutucular [ ] örnek amaçlıdır.</span>
       </div>
     </div>
   );
