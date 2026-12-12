@@ -52,7 +52,7 @@ test("HMAC signed session token creation, verification and tamper protection", (
 
 test("Authentication tests: credentials, generic errors, and account lockout", async () => {
   // Test valid coordinator login
-  const validCoordinator = await authenticateUser("koordinator@selcuk.edu.tr", "Test1234!");
+  const validCoordinator = await authenticateUser("koordinator@selcuk.edu.tr", "SelcukKoor!2026#");
   assert.equal(validCoordinator.success, true);
   assert.equal(validCoordinator.user?.role, "COORDINATOR");
 
@@ -67,13 +67,13 @@ test("Authentication tests: credentials, generic errors, and account lockout", a
   assert.equal(invalidUser.error, "Geçersiz e-posta adresi veya şifre.");
 
   // Test student account login
-  const validStudent = await authenticateUser("ogrenci@ogr.selcuk.edu.tr", "Test1234!");
+  const validStudent = await authenticateUser("ogrenci@ogr.selcuk.edu.tr", "SelcukOgr@2026$");
   assert.equal(validStudent.success, true);
   assert.equal(validStudent.user?.role, "STUDENT");
   assert.ok(validStudent.user?.studentId);
 
   // Test department head login
-  const validHead = await authenticateUser("baskan@selcuk.edu.tr", "Test1234!");
+  const validHead = await authenticateUser("baskan@selcuk.edu.tr", "SelcukBsk&2026%");
   assert.equal(validHead.success, true);
   assert.equal(validHead.user?.role, "DEPARTMENT_HEAD");
 });

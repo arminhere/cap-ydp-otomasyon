@@ -18,6 +18,7 @@ import {
   Shield,
   FileSignature,
   ArrowLeft,
+  History,
 } from "lucide-react";
 import {
   recordGradeAction,
@@ -56,6 +57,11 @@ export default async function CoordinatorStudentDetailPage({
           },
           termStatuses: {
             include: { term: true },
+          },
+          ruleEvaluations: {
+            include: { term: true },
+            orderBy: { evaluatedAt: "desc" },
+            take: 10,
           },
         },
       },
@@ -402,6 +408,104 @@ export default async function CoordinatorStudentDetailPage({
               </div>
             )}
           </div>
+
+          {/* Historical Immutable Rule Evaluation Snapshots */}
+          {enrollment && (
+            <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-4">
+              <div>
+                <h2 className="text-base font-semibold text-slate-800 flex items-center gap-2">
+                  <History className="w-5 h-5 text-purple-600" /> Tarihsel Mevzuat Değerlendirme Kütüğü
+                </h2>
+                <p className="text-xs text-slate-500 mt-1">
+                  Her GANO kaydında o tarihte geçerli olan yönerge eşikleri, sürümleri ve madde numaraları dondurularak saklanır. Sonradan yapılan kural değişiklikleri geçmiş değerlendirmeleri etkilemez.
+                </p>
+              </div>
+
+              {enrollment.ruleEvaluations.length === 0 ? (
+                <p className="text-xs text-slate-400 py-4 text-center">
+                  Henüz kaydedilmiş bir tarihsel mevzuat değerlendirmesi bulunmamaktadır.
+                </p>
+              ) : (
+                <div className="space-y-3">
+                  {enrollment.ruleEvaluations.map((snap) => {
+                    let parsedAlerts: Array<{ level: string; text: string; sourceArticle: string }> = [];
+                    let parsedRules: Record<string, { value: number; version: number; sourceArticle: string }> = {};
+                    try {
+                      parsedAlerts = JSON.parse(snap.alertsJson);
+                    } catch {
+                      parsedAlerts = [];
+                    }
+                    try {
+                      parsedRules = JSON.parse(snap.rulesSnapshotJson);
+                    } catch {
+                      parsedRules = {};
+                    }
+
+                    const levelClass =
+                      snap.highestLevel === "KIRMIZI"
+                        ? "bg-red-50 text-red-700 border-red-200"
+                        : snap.highestLevel === "SARI"
+                        ? "bg-amber-50 text-amber-800 border-amber-200"
+                        : "bg-emerald-50 text-emerald-700 border-emerald-200";
+
+                    const levelText =
+                      snap.highestLevel === "KIRMIZI"
+                        ? "Kırmızı Uyarı"
+                        : snap.highestLevel === "SARI"
+                        ? "Sarı Uyarı"
+                        : "Uygun";
+
+                    return (
+                      <div key={snap.id} className="p-3.5 rounded-lg border border-slate-200 bg-slate-50/70 space-y-2 text-xs">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="font-semibold text-slate-800">
+                            {snap.term ? `${snap.term.academicYear} ${snap.term.semester}` : "Genel Değerlendirme"}
+                            <span className="text-slate-400 font-normal ml-2">
+                              · {new Date(snap.evaluatedAt).toLocaleString("tr-TR")}
+                            </span>
+                          </div>
+                          <span className={`px-2 py-0.5 rounded font-bold border ${levelClass}`}>
+                            {levelText}
+                          </span>
+                        </div>
+
+                        <div className="text-slate-600 flex flex-wrap gap-3">
+                          <span>Ana Dal GANO: <strong className="text-slate-900">{snap.mainGano !== null ? snap.mainGano.toFixed(2) : "—"}</strong></span>
+                          <span>ÇAP/YDP GANO: <strong className="text-slate-900">{snap.programGano !== null ? snap.programGano.toFixed(2) : "—"}</strong></span>
+                          <span>Boş Dönem Serisi: <strong className="text-slate-900">{snap.emptyTermStreak}</strong></span>
+                        </div>
+
+                        {parsedAlerts.length > 0 && (
+                          <ul className="space-y-1 pt-1">
+                            {parsedAlerts.map((a, idx) => (
+                              <li key={idx} className="text-slate-700">
+                                • <strong>[{a.sourceArticle}]</strong> {a.text}
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+
+                        <div className="pt-1.5 border-t border-slate-200/80 text-[11px] text-slate-500 flex flex-wrap gap-2">
+                          <span className="font-semibold text-slate-600">Kullanılan Kural Sürümleri:</span>
+                          {Object.entries(parsedRules)
+                            .filter(([key]) =>
+                              enrollment.program.type === "CAP"
+                                ? !key.startsWith("YANDAL_")
+                                : key.startsWith("YANDAL_") || key === "MAX_EMPTY_TERMS_DISMISSAL"
+                            )
+                            .map(([key, meta]) => (
+                              <span key={key} className="px-1.5 py-0.5 bg-white border border-slate-200 rounded font-mono">
+                                {key}: {meta.value} (v{meta.version}, {meta.sourceArticle})
+                              </span>
+                            ))}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Right Column: Administrative Decisions, Private Notes & Messages */}
@@ -551,13 +655,13 @@ export default async function CoordinatorStudentDetailPage({
             </form>
           </div>
 
-          {/* Danger Zone: Delete Student */}
-          <div className="bg-white rounded-xl border border-red-200 shadow-sm p-6 space-y-2.5">
-            <h2 className="text-sm font-semibold text-red-700 flex items-center gap-1.5">
-              <AlertTriangle className="w-4 h-4 text-red-600" /> Tehlikeli Bölge
+          {/* Archival: Soft-delete only (no records ever physically deleted) */}
+          <div className="bg-white rounded-xl border border-amber-200 shadow-sm p-6 space-y-2.5">
+            <h2 className="text-sm font-semibold text-amber-800 flex items-center gap-1.5">
+              <AlertTriangle className="w-4 h-4 text-amber-600" /> Kayıt Arşivleme (Pasife Alma)
             </h2>
             <p className="text-[11px] text-slate-500 leading-relaxed">
-              Yanlışlıkla eklenen veya test amaçlı açılan öğrenci kaydını ve bağlı tüm verileri sistemden kalıcı olarak siler.
+              Yönerge gereği hiçbir akademik kayıt fiziksel olarak silinmez. Bu işlem öğrenci hesabını pasife alır, program kaydını sonlandırır ve tüm geçmişi denetim günlüğünde korur.
             </p>
             <div className="pt-1">
               <DeleteStudentButton

@@ -108,6 +108,14 @@ export async function authenticateUser(
     return { success: false, error: genericError };
   }
 
+  // Disabled accounts cannot log in
+  if (user.status === "DISABLED") {
+    return {
+      success: false,
+      error: "Hesabınız pasife alınmıştır. Lütfen bölüm koordinatörlüğü ile iletişime geçiniz.",
+    };
+  }
+
   // Check account lockout
   if (user.lockedUntil && user.lockedUntil > new Date()) {
     const remainingMins = Math.ceil(

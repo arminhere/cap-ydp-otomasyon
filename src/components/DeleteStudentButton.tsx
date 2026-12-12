@@ -2,7 +2,7 @@
 
 import { useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Trash2, Loader2 } from "lucide-react";
+import { Archive, Loader2 } from "lucide-react";
 import { deleteStudentAction } from "@/actions/studentActions";
 
 interface Props {
@@ -21,15 +21,16 @@ export function DeleteStudentButton({
   const [isPending, startTransition] = useTransition();
   const router = useRouter();
 
-  const handleDelete = async () => {
-    const confirmed = window.confirm(
-      `"${studentName}" isimli öğrenciyi ve bağlı tüm intibak, ders seçimi ve evrak kayıtlarını sistemden tamamen silmek istediğinize emin misiniz?\n\nBu işlem geri alınamaz!`
+  const handleArchive = async () => {
+    const reason = window.prompt(
+      `"${studentName}" isimli öğrenci kaydını arşive kaldırmak (pasife almak) üzeresiniz.\n\nYönerge gereği hiçbir akademik kayıt fiziksel olarak silinmez; öğrenci hesabı pasife alınır ve tüm geçmiş denetim günlüğünde korunur.\n\nArşivleme gerekçesini giriniz:`,
+      "Koordinatör kararı ile pasife alındı"
     );
 
-    if (!confirmed) return;
+    if (reason === null) return;
 
     startTransition(async () => {
-      const res = await deleteStudentAction(studentId);
+      const res = await deleteStudentAction(studentId, reason);
       if (res?.error) {
         alert(res.error);
       } else {
@@ -47,14 +48,14 @@ export function DeleteStudentButton({
       <button
         type="button"
         disabled={isPending}
-        onClick={handleDelete}
-        title="Öğrenciyi Sistemden Sil"
-        className="inline-flex items-center justify-center p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition disabled:opacity-50"
+        onClick={handleArchive}
+        title="Arşive Kaldır (Pasife Al)"
+        className="inline-flex items-center justify-center p-1.5 text-slate-400 hover:text-amber-700 hover:bg-amber-50 rounded-lg transition disabled:opacity-50"
       >
         {isPending ? (
-          <Loader2 className="w-4 h-4 animate-spin text-red-600" />
+          <Loader2 className="w-4 h-4 animate-spin text-amber-600" />
         ) : (
-          <Trash2 className="w-4 h-4" />
+          <Archive className="w-4 h-4" />
         )}
       </button>
     );
@@ -64,15 +65,15 @@ export function DeleteStudentButton({
     <button
       type="button"
       disabled={isPending}
-      onClick={handleDelete}
-      className="w-full flex items-center justify-center gap-2 py-2 px-4 bg-red-50 hover:bg-red-100 text-red-700 font-semibold rounded-lg border border-red-200 transition text-xs disabled:opacity-50"
+      onClick={handleArchive}
+      className="w-full flex items-center justify-center gap-2 py-2 px-4 bg-amber-50 hover:bg-amber-100 text-amber-800 font-semibold rounded-lg border border-amber-200 transition text-xs disabled:opacity-50"
     >
       {isPending ? (
-        <Loader2 className="w-4 h-4 animate-spin text-red-600" />
+        <Loader2 className="w-4 h-4 animate-spin text-amber-700" />
       ) : (
-        <Trash2 className="w-4 h-4 text-red-600" />
+        <Archive className="w-4 h-4 text-amber-700" />
       )}
-      <span>{isPending ? "Siliniyor..." : "Öğrenciyi Sistemden Tamamen Sil"}</span>
+      <span>{isPending ? "Arşivleniyor..." : "Öğrenciyi Arşive Kaldır (Pasife Al)"}</span>
     </button>
   );
 }

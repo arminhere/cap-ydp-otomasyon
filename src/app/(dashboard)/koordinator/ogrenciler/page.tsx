@@ -1,6 +1,6 @@
 import { db } from "@/lib/db";
 import Link from "next/link";
-import { Users, UserPlus, CheckCircle2, ArrowRight } from "lucide-react";
+import { Users, UserPlus, CheckCircle2, ArrowRight, Archive, PauseCircle, XCircle } from "lucide-react";
 import { createStudentAction } from "@/actions/studentActions";
 import { DeleteStudentButton } from "@/components/DeleteStudentButton";
 
@@ -242,9 +242,42 @@ export default async function CoordinatorStudentsPage() {
                 </td>
                 <td className="px-6 py-4 font-semibold text-slate-800">{s.admissionGano.toFixed(2)}</td>
                 <td className="px-6 py-4">
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium bg-emerald-100 text-emerald-800">
-                    <CheckCircle2 className="w-3.5 h-3.5" /> Aktif
-                  </span>
+                  {(() => {
+                    const st = s.enrollments[0]?.status || "ACTIVE";
+                    if (st === "FROZEN") {
+                      return (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium bg-blue-100 text-blue-800">
+                          <PauseCircle className="w-3.5 h-3.5" /> Donduruldu
+                        </span>
+                      );
+                    }
+                    if (st === "REMOVED") {
+                      return (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium bg-red-100 text-red-800">
+                          <Archive className="w-3.5 h-3.5" /> Arşiv / Kayıt Silindi
+                        </span>
+                      );
+                    }
+                    if (st === "COMPLETED") {
+                      return (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium bg-purple-100 text-purple-800">
+                          <CheckCircle2 className="w-3.5 h-3.5" /> Mezun
+                        </span>
+                      );
+                    }
+                    if (st === "WITHDRAWN") {
+                      return (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium bg-slate-100 text-slate-700">
+                          <XCircle className="w-3.5 h-3.5" /> Ayrıldı
+                        </span>
+                      );
+                    }
+                    return (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium bg-emerald-100 text-emerald-800">
+                        <CheckCircle2 className="w-3.5 h-3.5" /> Aktif
+                      </span>
+                    );
+                  })()}
                 </td>
                 <td className="px-6 py-4 text-right">
                   <div className="flex items-center justify-end gap-2">

@@ -13,7 +13,7 @@ test("Password Change Workflow Verification", async () => {
   assert.ok(user);
 
   // Authenticate user
-  const auth = await authenticateUser("koordinator@selcuk.edu.tr", "Test1234!");
+  const auth = await authenticateUser("koordinator@selcuk.edu.tr", "SelcukKoor!2026#");
   assert.equal(auth.success, true);
   assert.ok(auth.user);
 
@@ -23,6 +23,6 @@ test("Password Change Workflow Verification", async () => {
   assert.equal(isWrongValid, false);
 
   // 2. Correct current password
-  const isCurrentValid = await verifyPassword("Test1234!", user.passwordHash!);
+  const isCurrentValid = await verifyPassword("SelcukKoor!2026#", user.passwordHash!);
   assert.equal(isCurrentValid, true);
 });

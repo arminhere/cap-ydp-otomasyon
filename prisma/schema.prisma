@@ -159,6 +159,7 @@ model AcademicTerm {
   selectionRequests CourseSelectionRequest[]
   courseAttempts    CourseAttempt[]
   termStatuses      TermAcademicStatus[]
+  ruleEvaluations   RuleEvaluationSnapshot[]
 
   @@unique([academicYear, semester])
 }
@@ -182,6 +183,7 @@ model ProgramEnrollment {
   attempts          CourseAttempt[]
   termStatuses      TermAcademicStatus[]
   documents         Document[]
+  ruleEvaluations   RuleEvaluationSnapshot[]
 
   @@unique([studentId, programId])
 }
@@ -335,6 +337,7 @@ model ProgramRule {
   program       Program  @relation(fields: [programId], references: [id])
   ruleKey       String   // MIN_MAIN_GANO_ENTRY, DISMISSAL_MAIN_GANO_THRESHOLD, vb.
   value         Float
+  version       Int      @default(1)
   description   String
   sourceArticle String   // m.5(d), m.9(e)
   effectiveFrom DateTime @default(now())
@@ -349,10 +352,30 @@ model ProgramRuleHistory {
   ruleKey       String
   oldValue      Float
   newValue      Float
+  version       Int      @default(1)
+  sourceArticle String   @default("")
   changedBy     String?
   reason        String?
   createdAt     DateTime @default(now())
 
   @@index([ruleId])
   @@index([programId, ruleKey])
+}
+
+model RuleEvaluationSnapshot {
+  id                String            @id @default(cuid())
+  enrollmentId      String
+  enrollment        ProgramEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  termId            String?
+  term              AcademicTerm?     @relation(fields: [termId], references: [id])
+  evaluatedBy       String?
+  evaluatedAt       DateTime          @default(now())
+  rulesSnapshotJson String
+  alertsJson        String
+  highestLevel      String            // NONE | SARI | KIRMIZI
+  mainGano          Float?
+  programGano       Float?
+  emptyTermStreak   Int               @default(0)
+
+  @@index([enrollmentId, evaluatedAt])
 }

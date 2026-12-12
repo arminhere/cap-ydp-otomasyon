@@ -35,10 +35,13 @@ export default async function CoordinatorSettingsPage() {
           {rules.map((rule) => (
             <div key={rule.id} className="py-4 first:pt-0 flex flex-col md:flex-row md:items-center justify-between gap-4">
               <div className="space-y-0.5">
-                <div className="font-semibold text-slate-800 flex items-center gap-2">
+                <div className="font-semibold text-slate-800 flex flex-wrap items-center gap-2">
                   {rule.description}
                   <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-600 font-mono text-xs">
                     {rule.ruleKey}
+                  </span>
+                  <span className="px-2 py-0.5 rounded bg-blue-50 text-blue-700 font-bold text-xs">
+                    v{rule.version}
                   </span>
                   <span className="px-2 py-0.5 rounded bg-purple-50 text-purple-700 font-bold text-xs">
                     Madde: {rule.sourceArticle}
@@ -60,11 +63,13 @@ export default async function CoordinatorSettingsPage() {
                   const before = await db.programRule.findUnique({ where: { id: rule.id } });
                   if (!before) return;
 
-                  // 1. Update active rule
+                  // 1. Update active rule with incremented version
+                  const nextVersion = (before.version ?? 1) + 1;
                   await db.programRule.update({
                     where: { id: rule.id },
                     data: {
                       value: val,
+                      version: nextVersion,
                       effectiveFrom: new Date(),
                     },
                   });
@@ -77,6 +82,8 @@ export default async function CoordinatorSettingsPage() {
                       ruleKey: rule.ruleKey,
                       oldValue: before.value,
                       newValue: val,
+                      version: nextVersion,
+                      sourceArticle: before.sourceArticle,
                       changedBy: actor.id,
                       reason,
                     },
@@ -88,8 +95,8 @@ export default async function CoordinatorSettingsPage() {
                     action: "UPDATE_PROGRAM_RULE",
                     entityType: "ProgramRule",
                     entityId: rule.id,
-                    before: { value: before.value },
-                    after: { value: val, reason },
+                    before: { value: before.value, version: before.version },
+                    after: { value: val, version: nextVersion, sourceArticle: before.sourceArticle, reason },
                   });
 
                   revalidatePath("/koordinator/ayarlar");
@@ -144,6 +151,8 @@ export default async function CoordinatorSettingsPage() {
                 <tr>
                   <th className="px-4 py-2.5">Tarih</th>
                   <th className="px-4 py-2.5">Kural Anahtarı</th>
+                  <th className="px-4 py-2.5">Sürüm</th>
+                  <th className="px-4 py-2.5">Yönerge Maddesi</th>
                   <th className="px-4 py-2.5">Eski Eşik</th>
                   <th className="px-4 py-2.5">Yeni Eşik</th>
                   <th className="px-4 py-2.5">Gerekçe / Karar</th>
@@ -156,6 +165,8 @@ export default async function CoordinatorSettingsPage() {
                       {new Date(h.createdAt).toLocaleString("tr-TR")}
                     </td>
                     <td className="px-4 py-2 font-bold text-blue-900">{h.ruleKey}</td>
+                    <td className="px-4 py-2 text-blue-700 font-semibold">v{h.version ?? 1}</td>
+                    <td className="px-4 py-2 text-purple-700 font-sans">{h.sourceArticle || "-"}</td>
                     <td className="px-4 py-2 text-slate-500 line-through">{h.oldValue.toFixed(2)}</td>
                     <td className="px-4 py-2 text-emerald-700 font-bold">{h.newValue.toFixed(2)}</td>
                     <td className="px-4 py-2 text-slate-600 font-sans">{h.reason || "-"}</td>

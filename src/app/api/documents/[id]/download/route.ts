@@ -41,6 +41,8 @@ export async function GET(
       "Content-Disposition": `attachment; filename="${asciiFallback}"; filename*=UTF-8''${utf8Name}`,
       "Content-Length": String(document.contentBytes.length),
       "Cache-Control": "private, no-cache, no-store, must-revalidate",
+      "X-Content-Type-Options": "nosniff",
+      "X-Frame-Options": "DENY",
     },
   });
 }

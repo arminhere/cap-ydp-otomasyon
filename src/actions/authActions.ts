@@ -6,6 +6,7 @@ import { authenticateUser, verifyPassword, hashPassword } from "@/lib/auth";
 import { setSessionCookie, clearSessionCookie, getCurrentUser } from "@/lib/session";
 import { logAudit } from "@/lib/audit";
 import { db } from "@/lib/db";
+import { validatePasswordStrength } from "@/lib/security";
 
 const loginSchema = z.object({
   email: z.string().email("Geçerli bir e-posta adresi giriniz."),
@@ -71,7 +72,18 @@ export async function logoutAction() {
 const changePasswordSchema = z
   .object({
     currentPassword: z.string().min(1, "Mevcut şifrenizi giriniz."),
-    newPassword: z.string().min(6, "Yeni şifre en az 6 karakter olmalıdır."),
+    newPassword: z
+      .string()
+      .min(10, "Yeni şifre en az 10 karakter olmalıdır.")
+      .superRefine((val, ctx) => {
+        const res = validatePasswordStrength(val);
+        if (!res.valid) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: res.error || "Şifre güvenlik kurallarını karşılamıyor.",
+          });
+        }
+      }),
     confirmPassword: z.string().min(1, "Yeni şifre tekrarı zorunludur."),
   })
   .refine((data) => data.newPassword === data.confirmPassword, {

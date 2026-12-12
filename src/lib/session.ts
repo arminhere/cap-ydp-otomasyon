@@ -39,7 +39,8 @@ export async function clearSessionCookie() {
 }
 
 /**
- * Enforce role on the server-side. Redirects to /login if unauthenticated or forbidden.
+ * Enforce role on the server-side. Redirects to /login if unauthenticated,
+ * or to /erisim-yok (403 page) if role is forbidden.
  */
 export async function requireUserWithRole(allowedRoles: UserRole[]): Promise<SessionUser> {
   const user = await getCurrentUser();
@@ -47,7 +48,7 @@ export async function requireUserWithRole(allowedRoles: UserRole[]): Promise<Ses
     redirect("/login");
   }
   if (!allowedRoles.includes(user.role)) {
-    redirect("/login");
+    redirect("/erisim-yok");
   }
   return user;
 }

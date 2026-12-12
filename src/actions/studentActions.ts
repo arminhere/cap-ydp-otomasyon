@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { requireUserWithRole, getCurrentUser } from "@/lib/session";
 import { hashPassword } from "@/lib/auth";
 import { logAudit } from "@/lib/audit";
+import { generateStrongTempPassword } from "@/lib/security";
 
 const createStudentSchema = z.object({
   firstName: z.string().min(2, "Ad en az 2 karakter olmalıdır."),
@@ -62,7 +63,8 @@ export async function createStudentAction(formData: FormData) {
     return { error: "Bu ÇAP/Yan Dal Öğrenci Numarası sistemde zaten kayıtlı." };
   }
 
-  const defaultPassword = await hashPassword("Test1234!");
+  const tempPassword = generateStrongTempPassword();
+  const defaultPassword = await hashPassword(tempPassword);
 
   const newStudent = await db.$transaction(async (tx) => {
     const user = await tx.user.create({
@@ -110,7 +112,7 @@ export async function createStudentAction(formData: FormData) {
   });
 
   revalidatePath("/koordinator/ogrenciler");
-  return { success: true };
+  return { success: true, tempPassword };
 }
 
 const updateProfileSchema = z.object({
@@ -124,7 +126,7 @@ export async function updateStudentProfileAction(
 ) {
   const user = await getCurrentUser();
   if (!user || user.role !== "STUDENT" || !user.studentId) {
-    throw new Error("UNAUTHORIZED: Yalnızca öğrenciler kendi profillerini güncelleyebilir.");
+    return { error: "Yetkisiz işlem: Yalnızca öğrenciler kendi profillerini güncelleyebilir." };
   }
 
   const parsed = updateProfileSchema.safeParse({
@@ -202,7 +204,7 @@ export async function executeAdminDecisionAction(
   });
 
   if (!enrollment) {
-    throw new Error("Kayıt bulunamadı.");
+    return { error: "Kayıt bulunamadı." };
   }
 
   const beforeStatus = enrollment.status;
@@ -231,23 +233,14 @@ export async function executeAdminDecisionAction(
   return { success: true };
 }
 
-
-export async function deleteStudentAction(studentId: string) {
+export async function deleteStudentAction(studentId: string, reason?: string) {
   const actor = await requireUserWithRole(["COORDINATOR"]);
 
   const student = await db.student.findUnique({
     where: { id: studentId },
     include: {
       user: true,
-      enrollments: {
-        include: {
-          selectionRequests: true,
-          attempts: true,
-          termStatuses: true,
-        },
-      },
-      documents: true,
-      messageThreads: true,
+      enrollments: true,
     },
   });
 
@@ -255,45 +248,47 @@ export async function deleteStudentAction(studentId: string) {
     return { error: "Öğrenci bulunamadı." };
   }
 
-  const enrollmentIds = student.enrollments.map((e) => e.id);
-  const requestIds = student.enrollments.flatMap((e) => e.selectionRequests.map((r) => r.id));
-  const documentIds = student.documents.map((d) => d.id);
+  const archivalReason =
+    reason?.trim() || "Koordinatör tarafından arşive kaldırıldı";
+  const previousStatuses = student.enrollments.map((e) => ({
+    id: e.id,
+    status: e.status,
+  }));
 
   await db.$transaction(async (tx) => {
-    // 1. Delete associated audit logs to prevent foreign key errors
-    await tx.auditLog.deleteMany({
-      where: {
-        OR: [
-          { actorId: student.userId },
-          { entityId: student.userId },
-          { entityId: student.id },
-          ...enrollmentIds.map((id) => ({ entityId: id })),
-          ...requestIds.map((id) => ({ entityId: id })),
-          ...documentIds.map((id) => ({ entityId: id })),
-        ],
-      },
+    // Soft-delete only: disable user login and mark enrollments as REMOVED
+    await tx.user.update({
+      where: { id: student.userId },
+      data: { status: "DISABLED" },
     });
 
-    // 2. Delete user (student, enrollments, documents, attempts cascade automatically)
-    await tx.user.delete({
-      where: { id: student.userId },
+    await tx.programEnrollment.updateMany({
+      where: { studentId: student.id },
+      data: {
+        status: "REMOVED",
+        statusReason: archivalReason,
+      },
     });
   });
 
-  // Log the deletion action by coordinator
+  // Append-only audit log recording archival (nothing is physically deleted)
   await logAudit({
     actorId: actor.id,
-    action: "DELETE_STUDENT",
+    action: "ARCHIVE_STUDENT",
     entityType: "Student",
     entityId: studentId,
     before: {
-      name: `${student.firstName} ${student.lastName}`,
-      mainStudentNo: student.mainStudentNo,
-      programStudentNo: student.programStudentNo,
-      email: student.user.email,
+      userStatus: student.user.status,
+      enrollments: previousStatuses,
+    },
+    after: {
+      userStatus: "DISABLED",
+      enrollmentStatus: "REMOVED",
+      statusReason: archivalReason,
     },
   });
 
+  revalidatePath(`/koordinator/ogrenci/${studentId}`);
   revalidatePath("/koordinator/ogrenciler");
   revalidatePath("/koordinator");
   revalidatePath("/bolum-baskani/ogrenciler");

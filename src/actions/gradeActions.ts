@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { requireUserWithRole } from "@/lib/session";
 import { logAudit } from "@/lib/audit";
+import { createRuleEvaluationSnapshot } from "@/lib/rules";
 
 export async function recordGradeAction(
   attemptId: string,
@@ -110,6 +111,13 @@ export async function recordTermGanoAction(
     entityId: termStatus.id,
     after: { mainGano, programGano, sourceNote, verifiedBy: actor.id },
   });
+
+  const snapResult = await createRuleEvaluationSnapshot(enrollmentId, termId, actor.id);
+  if (snapResult?.studentId) {
+    revalidatePath(`/koordinator/ogrenci/${snapResult.studentId}`);
+  }
+  revalidatePath("/koordinator");
+  revalidatePath("/bolum-baskani/genel-bakis");
 
   return { success: true };
 }

@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { requireUserWithRole, getCurrentUser } from "@/lib/session";
 import { logAudit } from "@/lib/audit";
+import { validateUploadedFile } from "@/lib/security";
 
 const ALLOWED_MIME_TYPES = [
   "application/pdf",
@@ -18,11 +19,11 @@ const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10MB
 export async function uploadDocumentAction(formData: FormData) {
   const user = await getCurrentUser();
   if (!user) {
-    throw new Error("UNAUTHORIZED: Oturum açmanız gerekmektedir.");
+    return { error: "Oturum açmanız gerekmektedir." };
   }
 
   if (user.role === "DEPARTMENT_HEAD") {
-    throw new Error("FORBIDDEN: Bölüm Başkanı hesabı salt okunurdur; belge yükleme yetkisi yoktur.");
+    return { error: "Bölüm Başkanı hesabı salt okunurdur; belge yükleme yetkisi yoktur." };
   }
 
   const file = formData.get("file") as File | null;
@@ -52,6 +53,12 @@ export async function uploadDocumentAction(formData: FormData) {
 
   const arrayBuffer = await file.arrayBuffer();
   const buffer = Buffer.from(arrayBuffer);
+
+  const fileCheck = validateUploadedFile(buffer, file.type, file.name);
+  if (!fileCheck.valid) {
+    return { error: fileCheck.error };
+  }
+
   const sha256 = crypto.createHash("sha256").update(buffer).digest("hex");
 
   const newDoc = await db.document.create({
@@ -91,7 +98,7 @@ export async function reviewDocumentAction(documentId: string, status: "APPROVED
 
   const doc = await db.document.findUnique({ where: { id: documentId } });
   if (!doc) {
-    throw new Error("Belge bulunamadı.");
+    return { error: "Belge bulunamadı." };
   }
 
   await db.document.update({

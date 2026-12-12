@@ -24,9 +24,9 @@ export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
 
-  const fillCredentials = (userEmail: string) => {
+  const fillCredentials = (userEmail: string, userPassword: string) => {
     setEmail(userEmail);
-    setPassword("Test1234!");
+    setPassword(userPassword);
   };
 
   return (
@@ -101,12 +101,12 @@ export default function LoginPage() {
           {/* Quick Test Accounts Bar for the Professor & Evaluation */}
           <div className="mt-6 pt-6 border-t border-slate-100">
             <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider text-center mb-3">
-              Ara Sınav Test Hesapları (Hızlı Doldur)
+              Değerlendirme Hesapları (Hızlı Doldur)
             </p>
             <div className="grid grid-cols-1 gap-2">
               <button
                 type="button"
-                onClick={() => fillCredentials("koordinator@selcuk.edu.tr")}
+                onClick={() => fillCredentials("koordinator@selcuk.edu.tr", "SelcukKoor!2026#")}
                 className="w-full flex items-center justify-between px-3 py-2 text-xs font-medium text-slate-700 bg-slate-50 hover:bg-slate-100 rounded-lg border border-slate-200 transition"
               >
                 <span className="flex items-center gap-1.5 font-semibold text-blue-900">
@@ -117,7 +117,7 @@ export default function LoginPage() {
 
               <button
                 type="button"
-                onClick={() => fillCredentials("ogrenci@ogr.selcuk.edu.tr")}
+                onClick={() => fillCredentials("ogrenci@ogr.selcuk.edu.tr", "SelcukOgr@2026$")}
                 className="w-full flex items-center justify-between px-3 py-2 text-xs font-medium text-slate-700 bg-slate-50 hover:bg-slate-100 rounded-lg border border-slate-200 transition"
               >
                 <span className="flex items-center gap-1.5 font-semibold text-emerald-900">
@@ -128,7 +128,7 @@ export default function LoginPage() {
 
               <button
                 type="button"
-                onClick={() => fillCredentials("baskan@selcuk.edu.tr")}
+                onClick={() => fillCredentials("baskan@selcuk.edu.tr", "SelcukBsk&2026%")}
                 className="w-full flex items-center justify-between px-3 py-2 text-xs font-medium text-slate-700 bg-slate-50 hover:bg-slate-100 rounded-lg border border-slate-200 transition"
               >
                 <span className="flex items-center gap-1.5 font-semibold text-purple-900">
@@ -138,7 +138,7 @@ export default function LoginPage() {
               </button>
             </div>
             <p className="text-[11px] text-slate-400 text-center mt-2">
-              Tüm test hesaplarının ortak şifresi: <code className="bg-slate-100 px-1 py-0.5 rounded text-slate-600">Test1234!</code>
+              Her değerlendirme hesabı kendine özgü güçlü şifre ile korunmaktadır.
             </p>
           </div>
         </div>

@@ -6,15 +6,17 @@ const prisma = new PrismaClient();
 async function main() {
   console.log("Starting database seed with synthetic data...");
 
-  const defaultPasswordHash = await bcrypt.hash("Test1234!", 12);
+  const coordPasswordHash = await bcrypt.hash("SelcukKoor!2026#", 12);
+  const headPasswordHash = await bcrypt.hash("SelcukBsk&2026%", 12);
+  const studentPasswordHash = await bcrypt.hash("SelcukOgr@2026$", 12);
 
   // 1. Create Coordinator User
   const coordinator = await prisma.user.upsert({
     where: { email: "koordinator@selcuk.edu.tr" },
-    update: { passwordHash: defaultPasswordHash, status: "ACTIVE" },
+    update: { passwordHash: coordPasswordHash, status: "ACTIVE" },
     create: {
       email: "koordinator@selcuk.edu.tr",
-      passwordHash: defaultPasswordHash,
+      passwordHash: coordPasswordHash,
       role: "COORDINATOR",
       status: "ACTIVE",
     },
@@ -24,10 +26,10 @@ async function main() {
   // 2. Create Department Head User
   const departmentHead = await prisma.user.upsert({
     where: { email: "baskan@selcuk.edu.tr" },
-    update: { passwordHash: defaultPasswordHash, status: "ACTIVE" },
+    update: { passwordHash: headPasswordHash, status: "ACTIVE" },
     create: {
       email: "baskan@selcuk.edu.tr",
-      passwordHash: defaultPasswordHash,
+      passwordHash: headPasswordHash,
       role: "DEPARTMENT_HEAD",
       status: "ACTIVE",
     },
@@ -68,41 +70,102 @@ async function main() {
   });
 
   // 5. Create Configurable Program Rules (from Yönerge)
-  await prisma.programRule.upsert({
-    where: { programId_ruleKey: { programId: capProgram.id, ruleKey: "MIN_ENTRY_GANO" } },
-    update: { value: 2.75 },
-    create: {
+  const ruleDefs = [
+    // ÇAP Rules
+    {
       programId: capProgram.id,
       ruleKey: "MIN_ENTRY_GANO",
       value: 2.75,
       description: "ÇAP Başvuru için asgari ana dal GANO şartı",
-      sourceArticle: "m.5(d)",
+      sourceArticle: "ÇAP m.5(d)",
     },
-  });
-
-  await prisma.programRule.upsert({
-    where: { programId_ruleKey: { programId: capProgram.id, ruleKey: "DISMISSAL_GANO_WARNING" } },
-    update: { value: 2.50 },
-    create: {
+    {
       programId: capProgram.id,
       ruleKey: "DISMISSAL_GANO_WARNING",
       value: 2.50,
       description: "Ana dal GANO bir defaya mahsus düşebilecek asgari sınır",
-      sourceArticle: "m.9(e)",
+      sourceArticle: "ÇAP m.9(e)",
     },
-  });
-
-  await prisma.programRule.upsert({
-    where: { programId_ruleKey: { programId: capProgram.id, ruleKey: "GRADUATION_MIN_GANO" } },
-    update: { value: 2.72 },
-    create: {
+    {
       programId: capProgram.id,
       ruleKey: "GRADUATION_MIN_GANO",
       value: 2.72,
       description: "Mezuniyet ve kalıcı ilişik kesme eşiği",
-      sourceArticle: "m.8(c) / m.9(e)",
+      sourceArticle: "ÇAP m.8(c) / m.9(e)",
     },
-  });
+    {
+      programId: capProgram.id,
+      ruleKey: "MAX_EMPTY_TERMS_DISMISSAL",
+      value: 2,
+      description: "Üst üste ders alınmayan azami dönem sayısı (ilişik kesme)",
+      sourceArticle: "ÇAP m.9(d)",
+    },
+    {
+      programId: capProgram.id,
+      ruleKey: "GANO_WARNING_MARGIN",
+      value: 0.15,
+      description: "Uyarı eşiğine yaklaşma bildirim payı",
+      sourceArticle: "ÇAP m.9(e)",
+    },
+    {
+      programId: capProgram.id,
+      ruleKey: "CAP_REQUIRED_AKTS",
+      value: 135,
+      description: "ÇAP mezuniyeti için asgari toplam AKTS yükü",
+      sourceArticle: "ÇAP Protokol",
+    },
+    // YDP Rules
+    {
+      programId: yandalProgram.id,
+      ruleKey: "YANDAL_MIN_ENTRY_GANO",
+      value: 2.50,
+      description: "Yan Dal başvurusu için asgari ana dal GANO şartı",
+      sourceArticle: "YDP m.5",
+    },
+    {
+      programId: yandalProgram.id,
+      ruleKey: "YANDAL_MAIN_GANO_DISMISSAL",
+      value: 2.30,
+      description: "Yan Dal ana dal GANO asgari devam şartı",
+      sourceArticle: "YDP m.7(5)",
+    },
+    {
+      programId: yandalProgram.id,
+      ruleKey: "YANDAL_PROGRAM_GANO_DISMISSAL",
+      value: 2.00,
+      description: "Yan Dal programı asgari dönem GANO şartı",
+      sourceArticle: "YDP m.7(6)",
+    },
+    {
+      programId: yandalProgram.id,
+      ruleKey: "MAX_EMPTY_TERMS_DISMISSAL",
+      value: 2,
+      description: "Yan Dal üst üste ders alınmayan azami dönem sayısı",
+      sourceArticle: "YDP m.7(4)",
+    },
+    {
+      programId: yandalProgram.id,
+      ruleKey: "YANDAL_REQUIRED_AKTS",
+      value: 60,
+      description: "Yan Dal sertifikası için asgari toplam AKTS yükü",
+      sourceArticle: "YDP Protokol",
+    },
+  ];
+
+  for (const r of ruleDefs) {
+    await prisma.programRule.upsert({
+      where: { programId_ruleKey: { programId: r.programId, ruleKey: r.ruleKey } },
+      update: { description: r.description, sourceArticle: r.sourceArticle },
+      create: {
+        programId: r.programId,
+        ruleKey: r.ruleKey,
+        value: r.value,
+        version: 1,
+        description: r.description,
+        sourceArticle: r.sourceArticle,
+      },
+    });
+  }
 
   // 6. Create Computer Engineering Courses
   const courseList = [
@@ -255,10 +318,10 @@ async function main() {
   // 9. Create Synthetic Student Account
   const studentUser = await prisma.user.upsert({
     where: { email: "ogrenci@ogr.selcuk.edu.tr" },
-    update: { passwordHash: defaultPasswordHash, status: "ACTIVE" },
+    update: { passwordHash: studentPasswordHash, status: "ACTIVE" },
     create: {
       email: "ogrenci@ogr.selcuk.edu.tr",
-      passwordHash: defaultPasswordHash,
+      passwordHash: studentPasswordHash,
       role: "STUDENT",
       status: "ACTIVE",
     },

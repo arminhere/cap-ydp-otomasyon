@@ -6,18 +6,18 @@ import { generateForm01Docx } from "../docx";
 
 test("End-to-End Workflow & Security Verification", async () => {
   // 1. Authenticate Coordinator
-  const coordAuth = await authenticateUser("koordinator@selcuk.edu.tr", "Test1234!");
+  const coordAuth = await authenticateUser("koordinator@selcuk.edu.tr", "SelcukKoor!2026#");
   assert.equal(coordAuth.success, true);
   assert.equal(coordAuth.user?.role, "COORDINATOR");
 
   // 2. Authenticate Student
-  const studentAuth = await authenticateUser("ogrenci@ogr.selcuk.edu.tr", "Test1234!");
+  const studentAuth = await authenticateUser("ogrenci@ogr.selcuk.edu.tr", "SelcukOgr@2026$");
   assert.equal(studentAuth.success, true);
   assert.equal(studentAuth.user?.role, "STUDENT");
   assert.ok(studentAuth.user?.studentId);
 
   // 3. Authenticate Department Head
-  const headAuth = await authenticateUser("baskan@selcuk.edu.tr", "Test1234!");
+  const headAuth = await authenticateUser("baskan@selcuk.edu.tr", "SelcukBsk&2026%");
   assert.equal(headAuth.success, true);
   assert.equal(headAuth.user?.role, "DEPARTMENT_HEAD");
 
