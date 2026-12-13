@@ -1,8 +1,8 @@
 import { db } from "@/lib/db";
 import Link from "next/link";
 import { Users, UserPlus, CheckCircle2, ArrowRight, Archive, PauseCircle, XCircle, UploadCloud } from "lucide-react";
-import { createStudentAction, importStudentsCsvAction } from "@/actions/studentActions";
 import { DeleteStudentButton } from "@/components/DeleteStudentButton";
+import { CreateStudentForm, CsvImportForm } from "@/components/ActionFeedbackForms";
 
 export default async function CoordinatorStudentsPage() {
   const students = await db.student.findMany({
@@ -42,166 +42,16 @@ export default async function CoordinatorStudentsPage() {
         <h2 className="text-base font-semibold text-slate-800 flex items-center gap-2 mb-4">
           <UserPlus className="w-5 h-5 text-blue-600" /> Kabul Edilen Yeni Öğrenci Tanımla
         </h2>
-        <form
-          action={async (formData) => {
-            "use server";
-            await createStudentAction(formData);
-          }}
-          className="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm"
-        >
-          <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">Adı</label>
-            <input
-              type="text"
-              name="firstName"
-              required
-              placeholder="Örn: Mehmet"
-              className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-600 outline-none"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">Soyadı</label>
-            <input
-              type="text"
-              name="lastName"
-              required
-              placeholder="Örn: Kaya"
-              className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-600 outline-none"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">Kurumsal E-posta</label>
-            <input
-              type="email"
-              name="email"
-              required
-              placeholder="mehmet.kaya@ogr.selcuk.edu.tr"
-              className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-600 outline-none"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">Ana Dal Öğrenci No</label>
-            <input
-              type="text"
-              name="mainStudentNo"
-              required
-              placeholder="211202050"
-              className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-600 outline-none"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">ÇAP / YDP Öğrenci No</label>
-            <input
-              type="text"
-              name="programStudentNo"
-              required
-              placeholder="231202150"
-              className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-600 outline-none"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">Ana Dal Bölümü</label>
-            <select
-              name="homeDepartmentId"
-              required
-              className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-600 outline-none"
-            >
-              {homeDepartments.map((d) => (
-                <option key={d.id} value={d.id}>{d.name}</option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">Program</label>
-            <select
-              name="programId"
-              required
-              className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-600 outline-none"
-            >
-              {programs.map((p) => (
-                <option key={p.id} value={p.id}>{p.name}</option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">İntibak Protokolü</label>
-            <select
-              name="protocolId"
-              required
-              className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-600 outline-none"
-            >
-              {protocols.map((pr) => (
-                <option key={pr.id} value={pr.id}>{pr.name} (v{pr.version} - {pr.totalAkts} AKTS)</option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">Ana Dal Danışmanı</label>
-            <input
-              type="text"
-              name="advisorName"
-              required
-              placeholder="Doç. Dr. Ali Veli"
-              className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-600 outline-none"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">Kabul Yarıyılı (Dönem)</label>
-            <input
-              type="number"
-              name="admissionSemester"
-              defaultValue={3}
-              min={1}
-              max={8}
-              required
-              className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-600 outline-none"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">Kabul GANO'su</label>
-            <input
-              type="number"
-              step="0.01"
-              name="admissionGano"
-              defaultValue={3.15}
-              min={0}
-              max={4}
-              required
-              className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-600 outline-none"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">Kabul Türü</label>
-            <select
-              name="admissionType"
-              required
-              className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-600 outline-none"
-            >
-              <option value="ASIL">ASİL</option>
-              <option value="YEDEK">YEDEK</option>
-            </select>
-          </div>
-
-          <div className="md:col-span-3 flex justify-end">
-            <button
-              type="submit"
-              className="px-5 py-2.5 bg-blue-700 hover:bg-blue-800 text-white rounded-lg font-medium text-sm transition shadow-sm"
-            >
-              Öğrenciyi Sisteme Ekle ve Protokolü İlişkilendir
-            </button>
-          </div>
-        </form>
+        <CreateStudentForm
+          homeDepartments={homeDepartments.map((d) => ({ id: d.id, name: d.name }))}
+          programs={programs.map((p) => ({ id: p.id, name: p.name }))}
+          protocols={protocols.map((pr) => ({
+            id: pr.id,
+            name: pr.name,
+            version: pr.version,
+            totalAkts: pr.totalAkts,
+          }))}
+        />
       </div>
 
       {/* Collapsible CSV Bulk Student Import */}
@@ -216,68 +66,16 @@ export default async function CoordinatorStudentsPage() {
           <div className="p-3 bg-slate-50 rounded-lg border border-slate-200 text-xs font-mono text-slate-700 overflow-x-auto">
             firstName,lastName,email,mainStudentNo,programStudentNo,advisorName,admissionSemester,admissionGano,admissionType
           </div>
-          <form
-            action={async (formData) => {
-              "use server";
-              await importStudentsCsvAction(formData);
-            }}
-            className="grid grid-cols-1 md:grid-cols-4 gap-3 text-xs"
-          >
-            <div>
-              <label className="block font-semibold text-slate-600 mb-1">Ana Dal Bölümü</label>
-              <select
-                name="homeDepartmentId"
-                required
-                className="w-full px-2.5 py-2 border border-slate-300 rounded-lg bg-white"
-              >
-                {homeDepartments.map((d) => (
-                  <option key={d.id} value={d.id}>{d.name}</option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block font-semibold text-slate-600 mb-1">Program</label>
-              <select
-                name="programId"
-                required
-                className="w-full px-2.5 py-2 border border-slate-300 rounded-lg bg-white"
-              >
-                {programs.map((p) => (
-                  <option key={p.id} value={p.id}>{p.name}</option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block font-semibold text-slate-600 mb-1">İntibak Protokolü</label>
-              <select
-                name="protocolId"
-                required
-                className="w-full px-2.5 py-2 border border-slate-300 rounded-lg bg-white"
-              >
-                {protocols.map((pr) => (
-                  <option key={pr.id} value={pr.id}>{pr.name} (v{pr.version})</option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block font-semibold text-slate-600 mb-1">CSV Dosyası (Max 2MB)</label>
-              <input
-                type="file"
-                name="csvFile"
-                required
-                accept=".csv,text/csv"
-                className="w-full px-2 py-1.5 border border-slate-300 rounded-lg bg-white"
-              />
-            </div>
-            <div className="md:col-span-4 flex justify-end">
-              <button
-                type="submit"
-                className="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg font-semibold transition shadow-sm"
-              >
-                CSV ile Toplu Aktarımı Başlat
-              </button>
-            </div>
-          </form>
+          <CsvImportForm
+            homeDepartments={homeDepartments.map((d) => ({ id: d.id, name: d.name }))}
+            programs={programs.map((p) => ({ id: p.id, name: p.name }))}
+            protocols={protocols.map((pr) => ({
+              id: pr.id,
+              name: pr.name,
+              version: pr.version,
+              totalAkts: pr.totalAkts,
+            }))}
+          />
         </div>
       </details>
 

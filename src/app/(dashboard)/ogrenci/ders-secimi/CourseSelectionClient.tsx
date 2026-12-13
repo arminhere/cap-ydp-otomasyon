@@ -1,9 +1,10 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { submitCourseSelectionAction } from "@/actions/courseSelectionActions";
 import { sendMessageAction } from "@/actions/messageActions";
-import { Search, Send, CheckCircle2 } from "lucide-react";
+import { Search, Send, CheckCircle2, AlertCircle, Clock, FileEdit } from "lucide-react";
 
 interface ProtocolItemData {
   id: string;
@@ -27,6 +28,10 @@ interface Props {
   termId: string;
   items: ProtocolItemData[];
   initialSelectedIds: string[];
+  initialElectiveCourseMap?: Record<string, string>;
+  excludedElectiveCourseIds?: string[];
+  requestStatus?: string | null;
+  decisionNote?: string | null;
   isApproved: boolean;
   form01DocId?: string | null;
   catalogCourses: CatalogCourseData[];
@@ -38,17 +43,30 @@ export function CourseSelectionClient({
   termId,
   items,
   initialSelectedIds,
+  initialElectiveCourseMap,
+  excludedElectiveCourseIds,
+  requestStatus,
+  decisionNote,
   isApproved,
   form01DocId,
   catalogCourses,
 }: Props) {
+  const router = useRouter();
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set(initialSelectedIds));
+  const [electiveCourseMap, setElectiveCourseMap] = useState<Record<string, string>>(
+    initialElectiveCourseMap || {}
+  );
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [isErrorMsg, setIsErrorMsg] = useState(false);
 
   const [catalogQuery, setCatalogQuery] = useState("");
   const [requestStatusMsg, setRequestStatusMsg] = useState<string | null>(null);
   const [requestingCourseId, setRequestingCourseId] = useState<string | null>(null);
+
+  const excludedSet = new Set(excludedElectiveCourseIds || []);
+  const electiveOptions = catalogCourses.filter((c) => !excludedSet.has(c.id));
+  const dropdownCourses = electiveOptions.length > 0 ? electiveOptions : catalogCourses;
 
   const toggleItem = (item: ProtocolItemData) => {
     if (isApproved || item.isOverrideOnly) return;
@@ -61,6 +79,21 @@ export function CourseSelectionClient({
     setSelectedIds(next);
   };
 
+  const handleElectiveSelect = (slotId: string, courseId: string) => {
+    if (isApproved) return;
+    setElectiveCourseMap((prev) => ({
+      ...prev,
+      [slotId]: courseId,
+    }));
+    const next = new Set(selectedIds);
+    if (courseId) {
+      next.add(slotId);
+    } else {
+      next.delete(slotId);
+    }
+    setSelectedIds(next);
+  };
+
   const totalSelectedAkts = items
     .filter((item) => selectedIds.has(item.id))
     .reduce((sum, item) => sum + item.akts, 0);
@@ -68,18 +101,30 @@ export function CourseSelectionClient({
   const handleSubmit = async (isDraft = false) => {
     setIsSubmitting(true);
     setMessage(null);
+    setIsErrorMsg(false);
     try {
       const res = await submitCourseSelectionAction(
         enrollmentId,
         termId,
-        Array.from(selectedIds)
+        Array.from(selectedIds),
+        {
+          isDraft,
+          electiveCourseMap,
+        }
       );
       if (res?.success) {
-        setMessage(isDraft ? "Taslak kaydedildi." : "Ders seçiminiz onaya gönderildi.");
+        setMessage(
+          isDraft
+            ? "Ders seçimi taslağınız kaydedildi (henüz koordinatör onayına gönderilmedi)."
+            : "Ders seçiminiz koordinatör onayına gönderildi."
+        );
+        router.refresh();
       } else {
+        setIsErrorMsg(true);
         setMessage(res?.error || "İşlem sırasında bir hata oluştu.");
       }
     } catch {
+      setIsErrorMsg(true);
       setMessage("Sunucu bağlantısı sırasında bir hata oluştu.");
     } finally {
       setIsSubmitting(false);
@@ -120,8 +165,43 @@ export function CourseSelectionClient({
     <div className="space-y-6">
       <div className="space-y-4">
         {message && (
-          <div className="p-3 bg-blue-50 border border-blue-200 text-blue-800 text-sm rounded-md">
-            {message}
+          <div
+            className={`p-3 border text-sm rounded-md flex items-center gap-2 ${
+              isErrorMsg
+                ? "bg-red-50 border-red-200 text-red-800"
+                : "bg-blue-50 border-blue-200 text-blue-800"
+            }`}
+          >
+            {isErrorMsg ? <AlertCircle className="w-4 h-4 shrink-0" /> : <CheckCircle2 className="w-4 h-4 shrink-0" />}
+            <span>{message}</span>
+          </div>
+        )}
+
+        {requestStatus === "DRAFT" && (
+          <div className="p-3 bg-slate-50 border border-slate-200 text-slate-700 text-sm rounded-md flex items-center gap-2">
+            <FileEdit className="w-4 h-4 text-slate-500 shrink-0" />
+            <span>Kaydedilmiş bir taslağınız bulunmaktadır. Düzenleyip &quot;Onaya gönder&quot; düğmesi ile iletebilirsiniz.</span>
+          </div>
+        )}
+
+        {requestStatus === "SUBMITTED" && (
+          <div className="p-3 bg-amber-50 border border-amber-200 text-amber-900 text-sm rounded-md flex items-center gap-2">
+            <Clock className="w-4 h-4 text-amber-600 shrink-0" />
+            <span>Ders seçiminiz şu anda koordinatör onayını beklemektedir. Onaylanana kadar güncelleyebilirsiniz.</span>
+          </div>
+        )}
+
+        {(requestStatus === "REJECTED" || requestStatus === "CANCELLED") && (
+          <div className="p-3 bg-red-50 border border-red-200 text-red-800 text-sm rounded-md flex items-start gap-2">
+            <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+            <div>
+              <strong>
+                {requestStatus === "CANCELLED"
+                  ? "Önceki onaylı ders seçiminiz gerekçeli olarak iptal edildi:"
+                  : "Ders seçiminiz reddedildi:"}
+              </strong>{" "}
+              {decisionNote || "Koordinatör tarafından yeniden düzenlenmesi istendi."}
+            </div>
           </div>
         )}
 
@@ -139,53 +219,75 @@ export function CourseSelectionClient({
 
         {/* Main Protocol Selection Table */}
         <div className="bg-white rounded-lg border border-slate-200 overflow-hidden">
-          <table className="w-full text-left border-collapse text-sm">
-            <thead>
-              <tr className="border-b border-slate-200 bg-white">
-                <th className="py-3 px-4 w-12 text-center"></th>
-                <th className="py-3 px-4 font-semibold text-slate-900 w-36">Ders kodu</th>
-                <th className="py-3 px-4 font-semibold text-slate-900">Ders adı</th>
-                <th className="py-3 px-4 font-semibold text-slate-900 w-24">AKTS</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {items.map((item) => {
-                const checked = selectedIds.has(item.id);
-                return (
-                  <tr
-                    key={item.id}
-                    onClick={() => toggleItem(item)}
-                    className={`transition ${
-                      item.isOverrideOnly
-                        ? "bg-amber-50/40"
-                        : checked
-                        ? "bg-slate-50/80 cursor-pointer"
-                        : "hover:bg-slate-50/40 cursor-pointer"
-                    }`}
-                  >
-                    <td className="py-3 px-4 text-center">
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={() => toggleItem(item)}
-                        disabled={isApproved || item.isOverrideOnly}
-                        className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer disabled:opacity-40"
-                      />
-                    </td>
-                    <td className="py-3 px-4 text-slate-700 font-mono text-xs">
-                      {item.code}
-                    </td>
-                    <td className="py-3 px-4 text-slate-900 font-medium">
-                      {item.name}
-                    </td>
-                    <td className="py-3 px-4 text-slate-600 font-normal">
-                      {item.akts} AKTS
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-sm">
+              <thead>
+                <tr className="border-b border-slate-200 bg-white">
+                  <th className="py-3 px-4 w-12 text-center"></th>
+                  <th className="py-3 px-4 font-semibold text-slate-900 w-36">Ders kodu</th>
+                  <th className="py-3 px-4 font-semibold text-slate-900">Ders adı / Seçmeli Ders</th>
+                  <th className="py-3 px-4 font-semibold text-slate-900 w-24">AKTS</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {items.map((item) => {
+                  const checked = selectedIds.has(item.id);
+                  return (
+                    <tr
+                      key={item.id}
+                      onClick={() => toggleItem(item)}
+                      className={`transition ${
+                        item.isOverrideOnly
+                          ? "bg-amber-50/40"
+                          : checked
+                          ? "bg-slate-50/80 cursor-pointer"
+                          : "hover:bg-slate-50/40 cursor-pointer"
+                      }`}
+                    >
+                      <td className="py-3 px-4 text-center">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => toggleItem(item)}
+                          disabled={isApproved || item.isOverrideOnly}
+                          className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer disabled:opacity-40"
+                        />
+                      </td>
+                      <td className="py-3 px-4 text-slate-700 font-mono text-xs">
+                        {item.code}
+                      </td>
+                      <td className="py-3 px-4 text-slate-900 font-medium">
+                        <div>{item.name}</div>
+                        {item.isElectiveSlot && (
+                          <div
+                            className="mt-1.5"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <select
+                              value={electiveCourseMap[item.id] || ""}
+                              disabled={isApproved}
+                              onChange={(e) => handleElectiveSelect(item.id, e.target.value)}
+                              className="w-full max-w-md px-2.5 py-1.5 text-xs border border-slate-300 rounded-md bg-white text-slate-800 outline-none focus:ring-1 focus:ring-blue-600 disabled:opacity-50"
+                            >
+                              <option value="">-- Katalogdan teknik seçmeli ders seçiniz --</option>
+                              {dropdownCourses.map((c) => (
+                                <option key={c.id} value={c.id}>
+                                  {c.code} - {c.name} ({c.akts} AKTS)
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-3 px-4 text-slate-600 font-normal">
+                        {item.akts} AKTS
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         </div>
 
         {/* Disclaimer Footnote & Course Request Link */}

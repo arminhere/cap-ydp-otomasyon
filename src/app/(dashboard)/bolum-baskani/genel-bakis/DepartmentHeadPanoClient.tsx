@@ -175,26 +175,34 @@ export function DepartmentHeadPanoClient({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {documents.map((d) => (
-                <tr key={d.id} className="hover:bg-slate-50/50">
-                  <td className="py-3 px-3 text-slate-900 font-medium">{d.studentName}</td>
-                  <td className="py-3 px-3 text-slate-700">{d.docType}</td>
-                  <td className="py-3 px-3 text-slate-400">{d.dateStr}</td>
-                  <td className="py-3 px-3">
-                    <span className="inline-block px-2 py-0.5 rounded text-[11px] border border-slate-300 text-slate-700 bg-white">
-                      {d.status}
-                    </span>
-                  </td>
-                  <td className="py-3 px-3 text-right">
-                    <a
-                      href={d.downloadUrl}
-                      className="text-blue-600 hover:text-blue-800 font-medium hover:underline"
-                    >
-                      Görüntüle
-                    </a>
+              {documents.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="py-6 text-center text-slate-400">
+                    Henüz yüklenmiş bir belge bulunmamaktadır.
                   </td>
                 </tr>
-              ))}
+              ) : (
+                documents.map((d) => (
+                  <tr key={d.id} className="hover:bg-slate-50/50">
+                    <td className="py-3 px-3 text-slate-900 font-medium">{d.studentName}</td>
+                    <td className="py-3 px-3 text-slate-700">{d.docType}</td>
+                    <td className="py-3 px-3 text-slate-400">{d.dateStr}</td>
+                    <td className="py-3 px-3">
+                      <span className="inline-block px-2 py-0.5 rounded text-[11px] border border-slate-300 text-slate-700 bg-white">
+                        {d.status}
+                      </span>
+                    </td>
+                    <td className="py-3 px-3 text-right">
+                      <a
+                        href={d.downloadUrl}
+                        className="text-blue-600 hover:text-blue-800 font-medium hover:underline"
+                      >
+                        Görüntüle
+                      </a>
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>

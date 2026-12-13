@@ -1,7 +1,7 @@
 import { requireUserWithRole } from "@/lib/session";
 import { db } from "@/lib/db";
 import { FileCheck, UploadCloud, Download, AlertCircle, FileText, RefreshCw, ClipboardList } from "lucide-react";
-import { uploadDocumentAction } from "@/actions/documentActions";
+import { DocumentUploadForm } from "@/components/ActionFeedbackForms";
 
 export default async function StudentDocumentsPage() {
   const user = await requireUserWithRole(["STUDENT"]);
@@ -82,30 +82,12 @@ export default async function StudentDocumentsPage() {
                   </div>
 
                   {(req.status === "REQUESTED" || req.status === "REJECTED") && (
-                    <form
-                      action={async (formData) => {
-                        "use server";
-                        await uploadDocumentAction(formData);
-                      }}
-                      className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 p-3 bg-amber-50/50 rounded-lg border border-amber-200/80"
-                    >
-                      <input type="hidden" name="requestId" value={req.id} />
-                      <input type="hidden" name="documentType" value={req.documentType} />
-                      <input type="hidden" name="label" value={req.title} />
-                      <input
-                        type="file"
-                        name="file"
-                        required
-                        accept=".pdf,.docx,.png,.jpg,.jpeg"
-                        className="flex-1 text-xs file:mr-2 file:py-1 file:px-2.5 file:rounded file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100"
-                      />
-                      <button
-                        type="submit"
-                        className="px-3.5 py-1.5 bg-blue-700 hover:bg-blue-800 text-white rounded-lg text-xs font-semibold transition"
-                      >
-                        Talep Edilen Belgeyi Yükle
-                      </button>
-                    </form>
+                    <DocumentUploadForm
+                      mode="request"
+                      requestId={req.id}
+                      documentType={req.documentType}
+                      label={req.title}
+                    />
                   )}
                 </div>
               );
@@ -120,60 +102,7 @@ export default async function StudentDocumentsPage() {
           <UploadCloud className="w-5 h-5 text-blue-600" /> Yeni Belge Yükle
         </h2>
 
-        <form
-          action={async (formData) => {
-            "use server";
-            await uploadDocumentAction(formData);
-          }}
-          className="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm"
-        >
-          <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">Belge Türü</label>
-            <select
-              name="documentType"
-              required
-              className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-600"
-            >
-              <option value="TRANSCRIPT">ÇAP / YDP Transkripti (Not Belgesi)</option>
-              <option value="COURSE_FORM_SIGNED">İmzalı FORM01 Ders Kayıt Formu</option>
-              <option value="STUDENT_CERTIFICATE">Öğrenci Belgesi (e-Devlet)</option>
-              <option value="MAIN_GANO_DOCUMENT">Ana Dal GANO Belgesi</option>
-              <option value="PETITION">Dilekçe</option>
-              <option value="OTHER">Diğer Resmi Belge</option>
-            </select>
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">Belge Başlığı / Açıklaması</label>
-            <input
-              type="text"
-              name="label"
-              required
-              placeholder="Örn: 2026-2027 Güz İmzalı Ders Kayıt Formu"
-              className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-600"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">Dosya Seç (PDF / DOCX / Görsel, Max 10MB)</label>
-            <input
-              type="file"
-              name="file"
-              required
-              accept=".pdf,.docx,.png,.jpg,.jpeg"
-              className="w-full px-2 py-1.5 border border-slate-300 rounded-lg text-sm outline-none file:mr-3 file:py-1 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100"
-            />
-          </div>
-
-          <div className="md:col-span-3 flex justify-end">
-            <button
-              type="submit"
-              className="px-5 py-2.5 bg-blue-700 hover:bg-blue-800 text-white rounded-lg font-semibold text-sm transition shadow-sm"
-            >
-              Belgeyi Sisteme Yükle ve Onaya Gönder
-            </button>
-          </div>
-        </form>
+        <DocumentUploadForm mode="main" />
       </div>
 
       {/* Uploaded Documents List */}
@@ -222,30 +151,12 @@ export default async function StudentDocumentsPage() {
                     <summary className="cursor-pointer text-[11px] font-medium text-blue-700 hover:underline inline-flex items-center gap-1 select-none">
                       <RefreshCw className="w-3 h-3" /> Yeni Sürüm Yükle (Eski sürüm arşivde korunur)
                     </summary>
-                    <form
-                      action={async (formData) => {
-                        "use server";
-                        await uploadDocumentAction(formData);
-                      }}
-                      className="mt-2 flex flex-col sm:flex-row items-stretch sm:items-center gap-2 p-2.5 bg-slate-50 rounded-lg border border-slate-200"
-                    >
-                      <input type="hidden" name="supersedesId" value={doc.id} />
-                      <input type="hidden" name="documentType" value={doc.documentType} />
-                      <input type="hidden" name="label" value={`${doc.label} (Yeni Sürüm)`} />
-                      <input
-                        type="file"
-                        name="file"
-                        required
-                        accept=".pdf,.docx,.png,.jpg,.jpeg"
-                        className="flex-1 text-xs"
-                      />
-                      <button
-                        type="submit"
-                        className="px-3 py-1 bg-blue-700 hover:bg-blue-800 text-white rounded text-xs font-semibold"
-                      >
-                        Yükle
-                      </button>
-                    </form>
+                    <DocumentUploadForm
+                      mode="version"
+                      supersedesId={doc.id}
+                      documentType={doc.documentType}
+                      label={`${doc.label} (Yeni Sürüm)`}
+                    />
                   </details>
                 </div>
 

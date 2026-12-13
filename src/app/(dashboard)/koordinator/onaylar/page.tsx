@@ -1,7 +1,8 @@
 import { db } from "@/lib/db";
-import { CheckSquare, FileText, Check, X, Download, CheckCircle2 } from "lucide-react";
+import { CheckSquare, FileText, Check, X, Download, CheckCircle2, Lock } from "lucide-react";
 import { approveCourseSelectionAction, rejectCourseSelectionAction } from "@/actions/courseSelectionActions";
 import { reviewDocumentAction } from "@/actions/documentActions";
+import { CancelApprovedSelectionForm } from "@/components/ActionFeedbackForms";
 
 const DOC_TYPE_LABELS: Record<string, string> = {
   TRANSCRIPT: "ÇAP / YDP Transkripti",
@@ -35,6 +36,23 @@ export default async function CoordinatorApprovalsPage() {
     where: { approvalStatus: "PENDING" },
     include: { student: true },
     orderBy: { uploadedAt: "desc" },
+  });
+
+  const approvedRequests = await db.courseSelectionRequest.findMany({
+    where: { status: "APPROVED" },
+    include: {
+      enrollment: {
+        include: {
+          student: { include: { homeDepartment: true } },
+        },
+      },
+      term: true,
+      items: {
+        include: { course: true },
+      },
+    },
+    orderBy: { decidedAt: "desc" },
+    take: 20,
   });
 
   return (
@@ -196,6 +214,62 @@ export default async function CoordinatorApprovalsPage() {
                     </button>
                   </form>
                 </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* 3. Approved (Locked) Course Selections - Justified Cancellation / Revision */}
+      <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-4">
+        <h2 className="text-base font-semibold text-slate-800 flex items-center gap-2">
+          <Lock className="w-5 h-5 text-emerald-600" /> Onaylanmış (Kilitli) Ders Seçimleri — Gerekçeli İptal / Düzeltme ({approvedRequests.length})
+        </h2>
+        <p className="text-xs text-slate-500">
+          Onaylanan ders seçimleri öğrenci düzenlemesine kilitlidir. Mazeret veya resmi intibak değişikliği gerektiğinde koordinatör gerekçeli olarak iptal edip öğrenciye yeniden seçme hakkı açabilir (tüm kayıtlar denetim günlüğünde korunur).
+        </p>
+
+        {approvedRequests.length === 0 ? (
+          <p className="text-xs text-slate-400 py-4 text-center">
+            Henüz onaylanmış dönemlik ders seçimi bulunmamaktadır.
+          </p>
+        ) : (
+          <div className="divide-y divide-slate-100 space-y-4">
+            {approvedRequests.map((req) => (
+              <div key={req.id} className="pt-4 first:pt-0 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                <div className="space-y-1 text-sm">
+                  <div className="font-semibold text-slate-900 flex flex-wrap items-center gap-2">
+                    <span>
+                      {req.enrollment.student.firstName} {req.enrollment.student.lastName} ({req.enrollment.student.programStudentNo})
+                    </span>
+                    <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">
+                      ONAYLANDI · KİLİTLİ
+                    </span>
+                    {req.formDocumentId && (
+                      <a
+                        href={`/api/documents/${req.formDocumentId}/download`}
+                        className="inline-flex items-center gap-1 text-xs text-blue-700 hover:underline font-medium"
+                      >
+                        <Download className="w-3.5 h-3.5" /> FORM01 İndir
+                      </a>
+                    )}
+                  </div>
+                  <div className="text-xs text-slate-500">
+                    Bölüm: {req.enrollment.student.homeDepartment.name} | Dönem: {req.term.academicYear} {req.term.semester === "GUZ" ? "Güz" : "Bahar"} | Toplam: <strong className="text-blue-700">{req.totalAkts} AKTS</strong>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5 mt-1.5">
+                    {req.items.map((i) => (
+                      <span
+                        key={i.id}
+                        className="px-2 py-0.5 bg-slate-100 text-slate-700 text-xs rounded border border-slate-200"
+                      >
+                        {i.course.code} - {i.course.name} ({i.course.akts} AKTS)
+                      </span>
+                    ))}
+                  </div>
+                </div>
+
+                <CancelApprovedSelectionForm requestId={req.id} />
               </div>
             ))}
           </div>

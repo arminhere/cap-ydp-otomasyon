@@ -1,7 +1,7 @@
 import { requireUserWithRole } from "@/lib/session";
 import { db } from "@/lib/db";
 import Link from "next/link";
-import { History, BookOpen, CheckCircle2, Clock, XCircle } from "lucide-react";
+import { History } from "lucide-react";
 
 export default async function StudentProgressPage() {
   const user = await requireUserWithRole(["STUDENT"]);
@@ -24,6 +24,10 @@ export default async function StudentProgressPage() {
             include: { course: true, term: true },
             orderBy: { createdAt: "desc" },
           },
+          courseOverrides: {
+            include: { course: true },
+            orderBy: { createdAt: "asc" },
+          },
         },
       },
     },
@@ -44,6 +48,9 @@ export default async function StudentProgressPage() {
   });
 
   const enrolledCourseCodes = new Set<string>();
+  const enrolledProtocolItemIds = new Set<string>();
+  let enrolledAkts = 0;
+
   if (activeTerm) {
     const activeReq = await db.courseSelectionRequest.findFirst({
       where: {
@@ -52,29 +59,77 @@ export default async function StudentProgressPage() {
         status: "APPROVED",
       },
       include: {
-        items: { include: { course: true } },
+        items: { include: { course: true, protocolItem: true } },
       },
     });
     if (activeReq) {
       activeReq.items.forEach((item) => {
+        enrolledProtocolItemIds.add(item.protocolItemId);
         if (item.course?.code) enrolledCourseCodes.add(item.course.code);
+        enrolledAkts += item.protocolItem?.akts || item.course?.akts || 0;
       });
     }
   }
 
-  // Calculate Passed Courses and AKTS
-  const passedAttempts = enrollment.attempts.filter((a) => a.status === "PASSED");
-  const passedCourseCodes = new Set(passedAttempts.map((a) => a.course.code));
+  // Latest coordinator override per course (chronological order)
+  const latestOverrideByCourse = new Map<
+    string,
+    {
+      action: string;
+      reason: string;
+      course: { id: string; code: string; name: string; akts: number };
+    }
+  >();
+  for (const ov of enrollment.courseOverrides) {
+    latestOverrideByCourse.set(ov.courseId, {
+      action: ov.action,
+      reason: ov.reason,
+      course: ov.course,
+    });
+  }
 
-  const passedAkts = enrollment.protocol.items
-    .filter((item) => item.course && passedCourseCodes.has(item.course.code))
+  const protocolCourseIds = new Set(
+    enrollment.protocol.items
+      .map((i) => i.course?.id)
+      .filter((id): id is string => Boolean(id))
+  );
+
+  const addedOverrides = Array.from(latestOverrideByCourse.entries())
+    .filter(([courseId, ov]) => ov.action === "ADD" && !protocolCourseIds.has(courseId))
+    .map(([, ov]) => ov);
+
+  // Calculate Passed & Exempt Courses and AKTS
+  const passedOrExemptAttempts = enrollment.attempts.filter(
+    (a) => a.status === "PASSED" || a.status === "EXEMPT"
+  );
+  const completedCourseIds = new Set(passedOrExemptAttempts.map((a) => a.courseId));
+  const completedProtocolItemIds = new Set(passedOrExemptAttempts.map((a) => a.protocolItemId));
+
+  const activeProtocolItems = enrollment.protocol.items.filter(
+    (item) => !(item.course && latestOverrideByCourse.get(item.course.id)?.action === "REMOVE")
+  );
+
+  const protocolPassedAkts = activeProtocolItems
+    .filter(
+      (item) =>
+        (item.course && completedCourseIds.has(item.course.id)) ||
+        completedProtocolItemIds.has(item.id)
+    )
     .reduce((sum, item) => sum + item.akts, 0);
 
-  const enrolledAkts = enrollment.protocol.items
-    .filter((item) => item.course && enrolledCourseCodes.has(item.course.code))
-    .reduce((sum, item) => sum + item.akts, 0);
+  const overridePassedAkts = addedOverrides
+    .filter((ov) => completedCourseIds.has(ov.course.id))
+    .reduce((sum, ov) => sum + ov.course.akts, 0);
 
-  const totalRequiredAkts = enrollment.protocol.totalAkts;
+  const passedAkts = protocolPassedAkts + overridePassedAkts;
+
+  const activeProtocolAkts = activeProtocolItems.reduce((sum, item) => sum + item.akts, 0);
+  const overrideAddedAkts = addedOverrides.reduce((sum, ov) => sum + ov.course.akts, 0);
+  const totalRequiredAkts =
+    enrollment.courseOverrides.length > 0
+      ? activeProtocolAkts + overrideAddedAkts
+      : enrollment.protocol.totalAkts;
+
   const remainingAkts = Math.max(0, totalRequiredAkts - passedAkts);
 
   // Check if student has FORM01 generated to link to
@@ -86,6 +141,19 @@ export default async function StudentProgressPage() {
     orderBy: { uploadedAt: "desc" },
   });
 
+  const statusLabel =
+    enrollment.status === "ACTIVE"
+      ? "Aktif"
+      : enrollment.status === "FROZEN"
+      ? "Donduruldu"
+      : enrollment.status === "REMOVED"
+      ? "Kaydı Silindi"
+      : enrollment.status === "COMPLETED"
+      ? "Mezun"
+      : enrollment.status === "WITHDRAWN"
+      ? "Ayrıldı"
+      : "Pasif";
+
   return (
     <div className="space-y-6 max-w-6xl mx-auto py-2">
       {/* Page Title & Subtitle */}
@@ -94,10 +162,10 @@ export default async function StudentProgressPage() {
         <div className="flex items-center gap-2 mt-1.5 text-sm text-slate-600">
           <span>
             {enrollment.program.type === "CAP" ? "Çift Anadal" : "Yandal"} ·{" "}
-            {student.homeDepartment?.name || "Mühendislik"} → Bilgisayar Mühendisliği · Durum:
+            {student.homeDepartment?.name || "Teknoloji Fakültesi"} → Bilgisayar Mühendisliği · Durum:
           </span>
           <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium border border-slate-300 text-slate-700 bg-white">
-            {enrollment.status === "ACTIVE" ? "Aktif" : "Pasif"}
+            {statusLabel}
           </span>
         </div>
       </div>
@@ -143,64 +211,132 @@ export default async function StudentProgressPage() {
                 <th className="py-3 px-4 font-semibold text-slate-900">Ders adı</th>
                 <th className="py-3 px-4 font-semibold text-slate-900 w-24">AKTS</th>
                 <th className="py-3 px-4 font-semibold text-slate-900 w-28">Harf notu</th>
-                <th className="py-3 px-4 font-semibold text-slate-900 w-36">Durum</th>
+                <th className="py-3 px-4 font-semibold text-slate-900 w-44">Durum</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {enrollment.protocol.items.map((item) => {
                 const course = item.course;
                 const courseCode = course?.code;
+                const override = course ? latestOverrideByCourse.get(course.id) : undefined;
+                const isRemovedByOverride = override?.action === "REMOVE";
+
                 const courseAttempts = enrollment.attempts.filter(
-                  (a) => a.course.code === courseCode
+                  (a) => a.protocolItemId === item.id || (courseCode ? a.course.code === courseCode : false)
                 );
-                const latestAttempt = courseAttempts[0];
+                const nonWithdrawnAttempts = courseAttempts.filter((a) => a.status !== "WITHDRAWN");
+                const latestAttempt = nonWithdrawnAttempts[0];
 
                 let pillText = "Henüz alınmadı";
                 let letterGradeText = "—";
 
-                if (courseCode && enrolledCourseCodes.has(courseCode)) {
+                if (isRemovedByOverride) {
+                  pillText = "Çıkarıldı (İntibak)";
+                } else if (
+                  enrolledProtocolItemIds.has(item.id) ||
+                  (courseCode && enrolledCourseCodes.has(courseCode))
+                ) {
                   pillText = "Kayıtlı";
                 } else if (latestAttempt) {
                   letterGradeText = latestAttempt.letterGrade || "—";
                   if (latestAttempt.status === "PASSED") {
                     pillText = "Geçti";
+                  } else if (latestAttempt.status === "EXEMPT") {
+                    pillText = "Muaf";
                   } else if (latestAttempt.status === "FAILED") {
                     pillText = "Kaldı";
                   } else {
                     pillText = "Kayıtlı";
                   }
-                } else if (item.footnoteNo) {
-                  // If conditional footnote exemption
-                  pillText = "Henüz alınmadı";
                 }
 
                 return (
-                  <tr key={item.id} className="hover:bg-slate-50/70 transition">
+                  <tr
+                    key={item.id}
+                    className={`transition ${isRemovedByOverride ? "bg-slate-50/70 opacity-60" : "hover:bg-slate-50/70"}`}
+                  >
                     <td className="py-3 px-4 text-slate-800 font-mono text-xs">
-                      {courseCode || "SEÇMELİ"}
+                      {courseCode || latestAttempt?.course.code || "SEÇMELİ"}
                     </td>
                     <td className="py-3 px-4 text-slate-800 font-medium">
                       <div>{course ? course.name : item.slotLabel || "Teknik Seçmeli Ders Yuvası"}</div>
+                      {!course && latestAttempt && (
+                        <div className="text-[11px] text-blue-700 mt-0.5">
+                          Seçilen ders: {latestAttempt.course.code} — {latestAttempt.course.name}
+                        </div>
+                      )}
+                      {isRemovedByOverride && override?.reason && (
+                        <div className="text-[11px] text-slate-500 mt-0.5 italic">
+                          Gerekçe: {override.reason}
+                        </div>
+                      )}
                       {courseAttempts.length > 1 && (
                         <div className="mt-1 text-[11px] text-slate-500 flex flex-wrap items-center gap-1.5">
                           <span className="font-semibold text-slate-600">Tekrar:</span>
                           {courseAttempts.map((att) => (
-                            <span key={att.id} className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-mono text-[10px]">
-                              {att.term.academicYear} {att.term.semester}: <strong>{att.letterGrade || "—"}</strong> ({att.status === "PASSED" ? "Geçti" : att.status === "FAILED" ? "Kaldı" : "Kayıtlı"})
+                            <span
+                              key={att.id}
+                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-mono text-[10px]"
+                            >
+                              {att.term.academicYear} {att.term.semester === "GUZ" ? "Güz" : "Bahar"}:{" "}
+                              <strong>{att.letterGrade || "—"}</strong> (
+                              {att.status === "PASSED"
+                                ? "Geçti"
+                                : att.status === "EXEMPT"
+                                ? "Muaf"
+                                : att.status === "FAILED"
+                                ? "Kaldı"
+                                : att.status === "WITHDRAWN"
+                                ? "İptal"
+                                : "Kayıtlı"}
+                              )
                             </span>
                           ))}
                         </div>
                       )}
                     </td>
-                    <td className="py-3 px-4 text-slate-600">
-                      {item.akts}
-                    </td>
-                    <td className="py-3 px-4 text-slate-800 font-medium">
-                      {letterGradeText}
-                    </td>
+                    <td className="py-3 px-4 text-slate-600">{item.akts}</td>
+                    <td className="py-3 px-4 text-slate-800 font-medium">{letterGradeText}</td>
                     <td className="py-3 px-4">
                       <span className="inline-block px-2.5 py-0.5 rounded text-xs text-slate-700 border border-slate-300 bg-white">
                         {pillText}
+                      </span>
+                    </td>
+                  </tr>
+                );
+              })}
+
+              {/* Extra courses added individually by Coordinator */}
+              {addedOverrides.map((ov) => {
+                const attList = enrollment.attempts.filter(
+                  (a) => a.courseId === ov.course.id && a.status !== "WITHDRAWN"
+                );
+                const latest = attList[0];
+                const pill =
+                  latest?.status === "PASSED"
+                    ? "Geçti (Ek Ders)"
+                    : latest?.status === "EXEMPT"
+                    ? "Muaf (Ek Ders)"
+                    : latest?.status === "FAILED"
+                    ? "Kaldı (Ek Ders)"
+                    : "Koordinatör Ekledi";
+
+                return (
+                  <tr key={`ov-${ov.course.id}`} className="bg-amber-50/40 hover:bg-amber-50/70 transition">
+                    <td className="py-3 px-4 text-slate-800 font-mono text-xs">{ov.course.code}</td>
+                    <td className="py-3 px-4 text-slate-800 font-medium">
+                      <div>{ov.course.name}</div>
+                      <div className="text-[11px] text-amber-800 mt-0.5">
+                        Koordinatör İntibak Eklemesi · Gerekçe: {ov.reason}
+                      </div>
+                    </td>
+                    <td className="py-3 px-4 text-slate-600">{ov.course.akts}</td>
+                    <td className="py-3 px-4 text-slate-800 font-medium">
+                      {latest?.letterGrade || "—"}
+                    </td>
+                    <td className="py-3 px-4">
+                      <span className="inline-block px-2.5 py-0.5 rounded text-xs text-amber-900 border border-amber-300 bg-amber-50">
+                        {pill}
                       </span>
                     </td>
                   </tr>
@@ -211,7 +347,7 @@ export default async function StudentProgressPage() {
         </div>
       </div>
 
-      {/* Repeated Attempts & Full Course History Card (Professor Requirement) */}
+      {/* Repeated Attempts & Full Course History Card */}
       <div className="bg-white rounded-lg border border-slate-200 p-5 space-y-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
@@ -248,6 +384,7 @@ export default async function StudentProgressPage() {
                 {enrollment.attempts.map((att) => {
                   const isPassed = att.status === "PASSED";
                   const isFailed = att.status === "FAILED";
+                  const isWithdrawn = att.status === "WITHDRAWN";
                   return (
                     <tr key={att.id} className="hover:bg-slate-50 transition">
                       <td className="py-2.5 px-3 text-slate-700 font-semibold">
@@ -266,10 +403,20 @@ export default async function StudentProgressPage() {
                               ? "bg-red-100 text-red-800"
                               : att.status === "EXEMPT"
                               ? "bg-blue-100 text-blue-800"
+                              : isWithdrawn
+                              ? "bg-slate-200 text-slate-700"
                               : "bg-amber-100 text-amber-800"
                           }`}
                         >
-                          {isPassed ? "Geçti" : isFailed ? "Kaldı" : att.status === "EXEMPT" ? "Muaf" : "Kayıtlı"}
+                          {isPassed
+                            ? "Geçti"
+                            : isFailed
+                            ? "Kaldı"
+                            : att.status === "EXEMPT"
+                            ? "Muaf"
+                            : isWithdrawn
+                            ? "İptal Edildi"
+                            : "Kayıtlı"}
                         </span>
                       </td>
                       <td className="py-2.5 px-3 font-sans text-slate-400 text-[11px]">

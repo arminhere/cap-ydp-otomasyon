@@ -22,11 +22,10 @@ import {
   Paperclip,
 } from "lucide-react";
 import {
-  recordGradeAction,
-  recordTermGanoAction,
   recordRetroactiveAttemptAction,
 } from "@/actions/gradeActions";
 import { DeleteStudentButton } from "@/components/DeleteStudentButton";
+import { GradeEntryRowForm, TermGanoForm } from "@/components/ActionFeedbackForms";
 import {
   reviewDocumentAction,
   createDocumentRequestAction,
@@ -214,35 +213,10 @@ export default async function CoordinatorStudentDetailPage({
                     </div>
 
                     {/* Grade Update Form */}
-                    <form
-                      action={async (formData) => {
-                        "use server";
-                        const letterGrade = formData.get("letterGrade") as string;
-                        await recordGradeAction(att.id, letterGrade);
-                      }}
-                      className="flex items-center gap-2"
-                    >
-                      <select
-                        name="letterGrade"
-                        defaultValue={att.letterGrade || "AA"}
-                        className="px-2 py-1 border border-slate-300 rounded text-xs focus:ring-1 focus:ring-blue-600 outline-none"
-                      >
-                        <option value="AA">AA (4.00)</option>
-                        <option value="BA">BA (3.50)</option>
-                        <option value="BB">BB (3.00)</option>
-                        <option value="CB">CB (2.50)</option>
-                        <option value="CC">CC (2.00)</option>
-                        <option value="DC">DC (1.50 - Şartlı/Kaldı)</option>
-                        <option value="DD">DD (1.00 - Kaldı)</option>
-                        <option value="FF">FF (0.00 - Kaldı)</option>
-                      </select>
-                      <button
-                        type="submit"
-                        className="px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded text-xs font-medium transition"
-                      >
-                        Notu Onayla
-                      </button>
-                    </form>
+                    <GradeEntryRowForm
+                      attemptId={att.id}
+                      defaultGrade={att.letterGrade || "AA"}
+                    />
                   </div>
                 ))}
               </div>
@@ -639,6 +613,28 @@ export default async function CoordinatorStudentDetailPage({
               </div>
             )}
           </div>
+
+          {/* Term GANO Entry & Regulation Check Card */}
+          {enrollment && (
+            <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-4">
+              <div>
+                <h2 className="text-base font-semibold text-slate-800 flex items-center gap-2">
+                  <Award className="w-5 h-5 text-selcuk-blue" /> Dönemlik GANO Girişi ve Mevzuat Kontrolü
+                </h2>
+                <p className="text-xs text-slate-500 mt-1">
+                  Öğrencinin onaylı resmi transkriptindeki dönem sonu ana dal ve ÇAP/YDP GANO değerlerini girin. Sistem o an geçerli yönerge kurallarına göre otomatik uyarı ve tarihsel değerlendirme kaydı üretir.
+                </p>
+              </div>
+              <TermGanoForm
+                enrollmentId={enrollment.id}
+                terms={allTerms.map((t) => ({
+                  id: t.id,
+                  academicYear: t.academicYear,
+                  semester: t.semester,
+                }))}
+              />
+            </div>
+          )}
 
           {/* Historical Immutable Rule Evaluation Snapshots */}
           {enrollment && (

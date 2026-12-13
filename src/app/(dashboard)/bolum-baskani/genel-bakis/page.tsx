@@ -35,7 +35,10 @@ export default async function DepartmentHeadOverviewPage() {
   const pendingCount = pendingDocCount + pendingSelCount;
 
   // Rules from database
-  const capRules = await getProgramRules("CAP");
+  const [capRules, ydpRules] = await Promise.all([
+    getProgramRules("CAP"),
+    getProgramRules("YANDAL"),
+  ]);
 
   // Fetch risky students using official rule evaluation
   const students = await db.student.findMany({
@@ -68,7 +71,8 @@ export default async function DepartmentHeadOverviewPage() {
         ? "Donduruldu"
         : "Aktif";
 
-    const studentAlerts = evaluateStudentRules(enrollment, capRules);
+    const applicableRules = enrollment.program.type === "YANDAL" ? ydpRules : capRules;
+    const studentAlerts = evaluateStudentRules(enrollment, applicableRules);
 
     if (studentAlerts.length > 0) {
       const primaryAlert =
@@ -116,34 +120,12 @@ export default async function DepartmentHeadOverviewPage() {
     downloadUrl: `/api/documents/${d.id}/download`,
   }));
 
-  // Ensure wireframe default documents visible if none exist
-  if (documents.length === 0) {
-    documents.push(
-      {
-        id: "mock-doc-1",
-        studentName: "Öğrenci A",
-        docType: "Transkript",
-        dateStr: "12 Eki",
-        status: "Beklemede",
-        downloadUrl: "#",
-      },
-      {
-        id: "mock-doc-2",
-        studentName: "Öğrenci B",
-        docType: "İmzalı protokol",
-        dateStr: "10 Eki",
-        status: "Onaylandı",
-        downloadUrl: "#",
-      }
-    );
-  }
-
   return (
     <DepartmentHeadPanoClient
-      activeCapCount={activeCapCount || 1}
-      activeYdpCount={activeYdpCount || 1}
+      activeCapCount={activeCapCount}
+      activeYdpCount={activeYdpCount}
       riskyCount={riskyCount}
-      pendingCount={pendingCount || 1}
+      pendingCount={pendingCount}
       riskStudents={riskStudents}
       documents={documents}
     />

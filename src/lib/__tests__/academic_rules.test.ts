@@ -93,5 +93,35 @@ test("Academic Rules Evaluation: ÇAP and YDP Regulation Compliance", () => {
   const alertsCustom = evaluateStudentRules(studentAt255, customRules);
   assert.equal(alertsCustom.length, 1);
   assert.ok(alertsCustom[0].text.includes("2.60 altına düştü"));
+
+  // 7. YDP m.7(6): Single-term programGano < 2.00 -> Yellow; two consecutive terms < 2.00 -> Red
+  const ydpSingleLowProg = {
+    status: "ACTIVE",
+    emptyTermStreak: 0,
+    program: { type: "YANDAL" },
+    termStatuses: [
+      { mainGano: 2.80, programGano: 1.85 },
+      { mainGano: 2.90, programGano: 2.40 },
+    ],
+  };
+  const ydpAlertsSingle = evaluateStudentRules(ydpSingleLowProg, defaultRules);
+  assert.equal(ydpAlertsSingle.length, 1);
+  assert.equal(ydpAlertsSingle[0].level, "Sarı");
+  assert.equal(ydpAlertsSingle[0].sourceArticle, "YDP m.7(6)");
+
+  const ydpTwoLowProg = {
+    status: "ACTIVE",
+    emptyTermStreak: 0,
+    program: { type: "YANDAL" },
+    termStatuses: [
+      { mainGano: 2.80, programGano: 1.75 },
+      { mainGano: 2.85, programGano: 1.90 },
+    ],
+  };
+  const ydpAlertsTwo = evaluateStudentRules(ydpTwoLowProg, defaultRules);
+  assert.equal(ydpAlertsTwo.length, 1);
+  assert.equal(ydpAlertsTwo[0].level, "Kırmızı");
+  assert.ok(ydpAlertsTwo[0].text.includes("üst üste iki dönem 2.00 altına düştü"));
+  assert.equal(ydpAlertsTwo[0].sourceArticle, "YDP m.7(6)");
 });
 

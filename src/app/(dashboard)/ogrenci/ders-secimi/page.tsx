@@ -129,6 +129,22 @@ export default async function StudentCourseSelectionPage() {
     ? currentRequest.items.map((i) => i.protocolItemId)
     : [];
 
+  const electiveSlotIdSet = new Set(
+    enrollment.protocol.items.filter((item) => !item.course).map((item) => item.id)
+  );
+  const initialElectiveCourseMap: Record<string, string> = {};
+  if (currentRequest) {
+    for (const reqItem of currentRequest.items) {
+      if (electiveSlotIdSet.has(reqItem.protocolItemId)) {
+        initialElectiveCourseMap[reqItem.protocolItemId] = reqItem.courseId;
+      }
+    }
+  }
+
+  const excludedElectiveCourseIds = Array.from(
+    new Set([...Array.from(listedCourseIds), ...Array.from(passedCourseIds)])
+  );
+
   const semesterName = activeTerm.semester === "GUZ" ? "Güz" : "Bahar";
 
   return (
@@ -153,6 +169,10 @@ export default async function StudentCourseSelectionPage() {
         termId={activeTerm.id}
         items={availableItems}
         initialSelectedIds={initialSelectedIds}
+        initialElectiveCourseMap={initialElectiveCourseMap}
+        excludedElectiveCourseIds={excludedElectiveCourseIds}
+        requestStatus={currentRequest?.status || null}
+        decisionNote={currentRequest?.decisionNote || null}
         isApproved={currentRequest?.status === "APPROVED"}
         form01DocId={currentRequest?.formDocumentId}
         catalogCourses={catalogCourses}

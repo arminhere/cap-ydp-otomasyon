@@ -27,10 +27,11 @@ const DEFAULT_RULES_DETAILED: DetailedRuleMap = {
   MAX_EMPTY_TERMS_DISMISSAL: { value: 2, version: 1, sourceArticle: "ÇAP m.9(d)" },
   GANO_WARNING_MARGIN: { value: 0.15, version: 1, sourceArticle: "ÇAP m.9(e)" },
   CAP_REQUIRED_AKTS: { value: 135, version: 1, sourceArticle: "ÇAP Protokol" },
-  YANDAL_MIN_ENTRY_GANO: { value: 2.50, version: 1, sourceArticle: "YDP m.5" },
+  YANDAL_MIN_ENTRY_GANO: { value: 2.50, version: 1, sourceArticle: "YDP m.5(1)(d)" },
   YANDAL_MAIN_GANO_DISMISSAL: { value: 2.30, version: 1, sourceArticle: "YDP m.7(5)" },
   YANDAL_PROGRAM_GANO_DISMISSAL: { value: 2.00, version: 1, sourceArticle: "YDP m.7(6)" },
-  YANDAL_REQUIRED_AKTS: { value: 60, version: 1, sourceArticle: "YDP Protokol" },
+  YANDAL_REQUIRED_AKTS: { value: 30, version: 1, sourceArticle: "YDP m.5(1)(g)" },
+  YANDAL_MIN_COURSES: { value: 6, version: 1, sourceArticle: "YDP m.5(1)(g)" },
 };
 
 /**
@@ -189,11 +190,24 @@ export function evaluateStudentRules(
       }
 
       if (programGano !== null && programGano !== undefined && programGano < ydpProgDismissal) {
-        alerts.push({
-          level: "Sarı",
-          text: `Yan dal GANO ${ydpProgDismissal.toFixed(2)} altına düştü (${programGano.toFixed(2)}).`,
-          sourceArticle: "YDP m.7(6)",
-        });
+        const prevStatus = enrollment.termStatuses?.[1];
+        if (
+          prevStatus?.programGano !== null &&
+          prevStatus?.programGano !== undefined &&
+          prevStatus.programGano < ydpProgDismissal
+        ) {
+          alerts.push({
+            level: "Kırmızı",
+            text: `Yan dal GANO üst üste iki dönem ${ydpProgDismissal.toFixed(2)} altına düştü (${programGano.toFixed(2)}). Kayıt silme koşulu oluştu.`,
+            sourceArticle: "YDP m.7(6)",
+          });
+        } else {
+          alerts.push({
+            level: "Sarı",
+            text: `Yan dal GANO ${ydpProgDismissal.toFixed(2)} altına düştü (${programGano.toFixed(2)}).`,
+            sourceArticle: "YDP m.7(6)",
+          });
+        }
       }
     }
   }

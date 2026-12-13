@@ -1,6 +1,6 @@
 # ÇAP ve Yan Dal Yönetim Sistemi (Student Tracking & Management System)
 
-> **Selçuk Üniversitesi Mühendislik Fakültesi — Bilgisayar Mühendisliği Bölümü**  
+> **Selçuk Üniversitesi Teknoloji Fakültesi — Bilgisayar Mühendisliği Bölümü**  
 > *Çift Ana Dal (ÇAP) ve Yan Dal (YDP) Öğrenci Takip Otomasyonu*  
 > **Live Deployment:** [https://cap-ydp-otomasyon.vercel.app/](https://cap-ydp-otomasyon.vercel.app/)
 
@@ -135,4 +135,4 @@ npm test
 ---
 
 ## 📄 Lisans ve Akademik Bilgi
-Selçuk Üniversitesi Mühendislik Fakültesi Bilgisayar Mühendisliği Bölümü **BMU-2 Bitirme/Uygulama Projesi** kapsamında geliştirilmiştir. Tüm resmi form şablonları Selçuk Üniversitesi'ne aittir.
+Selçuk Üniversitesi Teknoloji Fakültesi Bilgisayar Mühendisliği Bölümü **BMU-2 Bitirme/Uygulama Projesi** kapsamında geliştirilmiştir. Tüm resmi form şablonları Selçuk Üniversitesi'ne aittir.

@@ -120,7 +120,7 @@ async function main() {
       ruleKey: "YANDAL_MIN_ENTRY_GANO",
       value: 2.50,
       description: "Yan Dal başvurusu için asgari ana dal GANO şartı",
-      sourceArticle: "YDP m.5",
+      sourceArticle: "YDP m.5(1)(d)",
     },
     {
       programId: yandalProgram.id,
@@ -146,9 +146,16 @@ async function main() {
     {
       programId: yandalProgram.id,
       ruleKey: "YANDAL_REQUIRED_AKTS",
-      value: 60,
-      description: "Yan Dal sertifikası için asgari toplam AKTS yükü",
-      sourceArticle: "YDP Protokol",
+      value: 30,
+      description: "Yan Dal sertifikası için öğrencinin tamamlaması gereken asgari AKTS yükü (Bölüm havuzu ≥ 60 AKTS)",
+      sourceArticle: "YDP m.5(1)(g)",
+    },
+    {
+      programId: yandalProgram.id,
+      ruleKey: "YANDAL_MIN_COURSES",
+      value: 6,
+      description: "Yan Dal sertifikası için asgari ders sayısı",
+      sourceArticle: "YDP m.5(1)(g)",
     },
   ];
 
@@ -165,6 +172,17 @@ async function main() {
         sourceArticle: r.sourceArticle,
       },
     });
+    if (r.ruleKey === "YANDAL_REQUIRED_AKTS") {
+      await prisma.programRule.updateMany({
+        where: {
+          programId: yandalProgram.id,
+          ruleKey: "YANDAL_REQUIRED_AKTS",
+          version: 1,
+          value: 60,
+        },
+        data: { value: 30 },
+      });
+    }
   }
 
   // 6. Create Computer Engineering Courses

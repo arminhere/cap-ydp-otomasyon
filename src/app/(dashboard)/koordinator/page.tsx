@@ -49,7 +49,10 @@ export default async function CoordinatorPanoPage() {
   ];
 
   // 2. Fetch configurable rules from database
-  const capRules = await getProgramRules("CAP");
+  const [capRules, ydpRules] = await Promise.all([
+    getProgramRules("CAP"),
+    getProgramRules("YANDAL"),
+  ]);
 
   // 3. Fetch all students with enrollments, term statuses, and attempts
   const allStudents = await db.student.findMany({
@@ -87,7 +90,8 @@ export default async function CoordinatorPanoPage() {
         : "Aktif";
 
     // Dynamic rule evaluation based on official regulations
-    const studentAlerts = evaluateStudentRules(enrollment, capRules);
+    const applicableRules = enrollment.program.type === "YANDAL" ? ydpRules : capRules;
+    const studentAlerts = evaluateStudentRules(enrollment, applicableRules);
 
     let warningLevel: "—" | "Sarı" | "Kırmızı" = "—";
     let warningMsg = "";
