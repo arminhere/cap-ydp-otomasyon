@@ -1,7 +1,8 @@
 import { requireUserWithRole } from "@/lib/session";
 import { db } from "@/lib/db";
 import Link from "next/link";
-import { History } from "lucide-react";
+import { History, Info } from "lucide-react";
+import { PROTOCOL_FOOTNOTES, formatSemester, formatEnrollmentStatus } from "@/lib/labels";
 
 export default async function StudentProgressPage() {
   const user = await requireUserWithRole(["STUDENT"]);
@@ -141,18 +142,15 @@ export default async function StudentProgressPage() {
     orderBy: { uploadedAt: "desc" },
   });
 
-  const statusLabel =
-    enrollment.status === "ACTIVE"
-      ? "Aktif"
-      : enrollment.status === "FROZEN"
-      ? "Donduruldu"
-      : enrollment.status === "REMOVED"
-      ? "Kaydı Silindi"
-      : enrollment.status === "COMPLETED"
-      ? "Mezun"
-      : enrollment.status === "WITHDRAWN"
-      ? "Ayrıldı"
-      : "Pasif";
+  const statusLabel = formatEnrollmentStatus(enrollment.status);
+
+  const protocolFootnotes = Array.from(
+    new Set(
+      enrollment.protocol.items
+        .map((i) => i.footnoteNo)
+        .filter((n): n is number => n !== null && n !== undefined)
+    )
+  ).sort((a, b) => a - b);
 
   return (
     <div className="space-y-6 max-w-6xl mx-auto py-2">
@@ -259,7 +257,17 @@ export default async function StudentProgressPage() {
                       {courseCode || latestAttempt?.course.code || "SEÇMELİ"}
                     </td>
                     <td className="py-3 px-4 text-slate-800 font-medium">
-                      <div>{course ? course.name : item.slotLabel || "Teknik Seçmeli Ders Yuvası"}</div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span>{course ? course.name : item.slotLabel || "Teknik Seçmeli Ders Yuvası"}</span>
+                        {item.footnoteNo && (
+                          <span
+                            title={PROTOCOL_FOOTNOTES[item.footnoteNo] || ""}
+                            className="inline-block px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-semibold"
+                          >
+                            Dipnot {item.footnoteNo}
+                          </span>
+                        )}
+                      </div>
                       {!course && latestAttempt && (
                         <div className="text-[11px] text-blue-700 mt-0.5">
                           Seçilen ders: {latestAttempt.course.code} — {latestAttempt.course.name}
@@ -346,6 +354,27 @@ export default async function StudentProgressPage() {
           </table>
         </div>
       </div>
+
+      {/* Protocol Footnotes Exemption Card */}
+      {protocolFootnotes.length > 0 && (
+        <details className="bg-white rounded-lg border border-amber-200 p-5">
+          <summary className="cursor-pointer text-sm font-bold text-slate-900 flex items-center gap-2 select-none">
+            <Info className="w-4 h-4 text-amber-600" />
+            Protokol Özel Şartlı Ders Muafiyeti Dipnotları ({protocolFootnotes.length} Kural)
+          </summary>
+          <p className="text-xs text-slate-500 mt-2 mb-3">
+            Ana dal bölümünüzden aşağıdaki özel şartlı teknik seçmeli dersleri başarmanız halinde karşılık gelen Bilgisayar Mühendisliği derslerinden muaf sayılabilirsiniz.
+          </p>
+          <ol className="space-y-1.5 text-xs text-slate-700 bg-amber-50/50 p-3.5 rounded-lg border border-amber-100">
+            {protocolFootnotes.map((fn) => (
+              <li key={fn} className="leading-relaxed">
+                <span className="font-mono font-bold text-amber-900 mr-1.5">[{fn}]</span>
+                {PROTOCOL_FOOTNOTES[fn]}
+              </li>
+            ))}
+          </ol>
+        </details>
+      )}
 
       {/* Repeated Attempts & Full Course History Card */}
       <div className="bg-white rounded-lg border border-slate-200 p-5 space-y-4">

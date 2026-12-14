@@ -9,7 +9,7 @@ export interface StudentRow {
   name: string;
   programType: string;
   homeDepartment: string;
-  status: "Aktif" | "Silinme bekliyor";
+  status: string;
   warning: "—" | "Sarı" | "Kırmızı";
   warningText?: string;
 }
@@ -143,7 +143,10 @@ export function CoordinatorPanoClient({ pendingApprovals, warnings, students }: 
               >
                 <option value="Tümü">Tümü</option>
                 <option value="Aktif">Aktif</option>
-                <option value="Silinme bekliyor">Silinme bekliyor</option>
+                <option value="Donduruldu">Donduruldu</option>
+                <option value="Kaydı Silindi">Kaydı Silindi</option>
+                <option value="Mezun / Tamamlandı">Mezun / Tamamlandı</option>
+                <option value="Ayrıldı">Ayrıldı</option>
               </select>
             </div>
           </div>

@@ -1,6 +1,7 @@
 import { db } from "@/lib/db";
 import { BookOpen, Layers, CheckCircle, PlusCircle, Power, Check, AlertCircle } from "lucide-react";
 import { createCourseAction, toggleCourseActiveAction, updateCourseAction } from "@/actions/courseActions";
+import { PROTOCOL_FOOTNOTES } from "@/lib/labels";
 
 export default async function CoordinatorProtocolsPage() {
   const protocols = await db.protocol.findMany({
@@ -79,7 +80,10 @@ export default async function CoordinatorProtocolsPage() {
                       <td className="px-4 py-2 font-bold text-blue-700">{item.akts}</td>
                       <td className="px-4 py-2 text-slate-500">
                         {item.footnoteNo ? (
-                          <span className="px-2 py-0.5 bg-amber-50 text-amber-800 rounded border border-amber-200 font-medium">
+                          <span
+                            title={PROTOCOL_FOOTNOTES[item.footnoteNo] || ""}
+                            className="inline-block px-2 py-0.5 bg-amber-50 text-amber-800 rounded border border-amber-200 font-medium"
+                          >
                             Dipnot {item.footnoteNo} Şartlı Muafiyet
                           </span>
                         ) : (
@@ -91,6 +95,36 @@ export default async function CoordinatorProtocolsPage() {
                 </tbody>
               </table>
             </div>
+
+            {(() => {
+              const fnNumbers = Array.from(
+                new Set(
+                  proto.items
+                    .map((i) => i.footnoteNo)
+                    .filter((n): n is number => n !== null && n !== undefined)
+                )
+              ).sort((a, b) => a - b);
+
+              if (fnNumbers.length === 0) return null;
+
+              return (
+                <div className="p-4 rounded-lg bg-amber-50/70 border border-amber-200 space-y-2">
+                  <h3 className="text-xs font-bold text-amber-900 uppercase tracking-wider">
+                    Protokol Özel Şartlar ve Dipnot Muafiyetleri
+                  </h3>
+                  <ol className="space-y-1.5 text-xs text-slate-700">
+                    {fnNumbers.map((fn) => (
+                      <li key={fn} className="leading-relaxed">
+                        <span className="inline-block font-mono font-bold text-amber-900 mr-1.5">
+                          [{fn}]
+                        </span>
+                        {PROTOCOL_FOOTNOTES[fn] || "Özel şartlı ders muafiyeti protokol metninde yer almaktadır."}
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              );
+            })()}
           </div>
         ))}
       </div>

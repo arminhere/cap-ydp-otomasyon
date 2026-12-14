@@ -17,6 +17,13 @@ export default async function StudentDocumentsPage() {
     },
   });
 
+  const documents = student?.documents || [];
+  const supersededIds = new Set(
+    documents
+      .map((d) => d.supersedesId)
+      .filter((id): id is string => Boolean(id))
+  );
+
   return (
     <div className="space-y-6">
       <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
@@ -62,7 +69,14 @@ export default async function StudentDocumentsPage() {
                   ? "YÜKLENDİ (İNCELEMEDE)"
                   : "İSTENDİ";
 
-              return (
+              const documents = student?.documents || [];
+  const supersededIds = new Set(
+    documents
+      .map((d) => d.supersedesId)
+      .filter((id): id is string => Boolean(id))
+  );
+
+  return (
                 <div key={req.id} className="py-3.5 space-y-2.5">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <div>
@@ -124,11 +138,15 @@ export default async function StudentDocumentsPage() {
                 <div className="space-y-0.5">
                   <div className="font-semibold text-slate-900 flex flex-wrap items-center gap-2">
                     <FileText className="w-4 h-4 text-blue-600" /> {doc.label}
-                    {doc.supersedesId && (
+                    {supersededIds.has(doc.id) ? (
+                      <span className="text-[10px] px-2 py-0.5 rounded font-bold bg-slate-200 text-slate-700">
+                        Eski Sürüm (Arşiv)
+                      </span>
+                    ) : doc.supersedesId ? (
                       <span className="text-[10px] px-2 py-0.5 rounded font-bold bg-blue-100 text-blue-800">
                         Güncel Sürüm
                       </span>
-                    )}
+                    ) : null}
                     <span className={`text-[10px] px-2 py-0.5 rounded font-bold ${
                       doc.approvalStatus === "APPROVED"
                         ? "bg-emerald-100 text-emerald-800"

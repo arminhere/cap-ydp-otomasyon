@@ -6,6 +6,7 @@ import {
   validateUploadedFile,
 } from "../security";
 import { evaluateStudentRules, RuleMap } from "../rules";
+import { signSession } from "../auth";
 
 test("Password strength enforcement & strong temporary password generation", () => {
   assert.equal(validatePasswordStrength("Test1234!").valid, false); // < 10 chars
@@ -71,4 +72,29 @@ test("Configurable MAX_EMPTY_TERMS_DISMISSAL drives empty-term alerts without ha
   assert.equal(alerts.length, 1);
   assert.equal(alerts[0].level, "Sarı"); // Under max=3, 2 empty terms is Yellow instead of Red
   assert.ok(alerts[0].text.includes("3. dönemde de ders alınmazsa"));
+});
+
+test("Production environment enforces non-empty strong AUTH_SECRET", () => {
+  const prevEnv = process.env.NODE_ENV;
+  const prevSecret = process.env.AUTH_SECRET;
+  const mutableEnv = process.env as Record<string, string | undefined>;
+  try {
+    mutableEnv.NODE_ENV = "production";
+    delete mutableEnv.AUTH_SECRET;
+
+    assert.throws(
+      () =>
+        signSession({
+          id: "u1",
+          email: "koordinator@selcuk.edu.tr",
+          role: "COORDINATOR",
+        }),
+      /AUTH_SECRET/
+    );
+  } finally {
+    if (prevEnv === undefined) delete mutableEnv.NODE_ENV;
+    else mutableEnv.NODE_ENV = prevEnv;
+    if (prevSecret === undefined) delete mutableEnv.AUTH_SECRET;
+    else mutableEnv.AUTH_SECRET = prevSecret;
+  }
 });

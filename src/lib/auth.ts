@@ -28,7 +28,15 @@ export async function verifyPassword(password: string, hash: string): Promise<bo
 }
 
 function getSecretKey(): string {
-  const secret = process.env.AUTH_SECRET || "selcuk-cap-management-system-secret-key-2026-phase1";
+  const secret = process.env.AUTH_SECRET;
+  if (!secret || secret.trim().length < 16) {
+    if (process.env.NODE_ENV === "production") {
+      throw new Error(
+        "AUTH_SECRET ortam değişkeni üretim ortamında tanımlanmalıdır (en az 16 karakter)."
+      );
+    }
+    return "selcuk-cap-management-system-secret-key-2026-dev";
+  }
   return secret;
 }
 

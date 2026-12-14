@@ -32,4 +32,16 @@ test("FORM01 docx generation produces valid, openable Word document", async () =
   assert.ok(docXml.includes("Ali Demir"), "Must include student name");
   assert.ok(docXml.includes("2026-2027"), "Must include academic year");
   assert.ok(docXml.includes("3301156"), "Must include course code");
+
+  // Also verify Yan Dal form output
+  const ydpBuffer = await generateForm01Docx({
+    ...testData,
+    programType: "YANDAL",
+  });
+  const ydpZip = new PizZip(ydpBuffer);
+  const ydpXml = ydpZip.file("word/document.xml")?.asText();
+  assert.ok(ydpXml);
+  assert.ok(ydpXml.includes("YAN DAL DERS KAYIT FORMU"), "Must convert title for YDP");
+  assert.ok(ydpXml.includes("Yan Dal"), "Must convert labels to Yan Dal");
+  assert.ok(!ydpXml.includes("ÇİFT ANADAL"), "Must not retain uppercase ÇİFT ANADAL");
 });

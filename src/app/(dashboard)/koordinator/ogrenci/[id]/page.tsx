@@ -26,6 +26,7 @@ import {
 } from "@/actions/gradeActions";
 import { DeleteStudentButton } from "@/components/DeleteStudentButton";
 import { GradeEntryRowForm, TermGanoForm } from "@/components/ActionFeedbackForms";
+import { formatSemester, RULE_KEY_LABELS } from "@/lib/labels";
 import {
   reviewDocumentAction,
   createDocumentRequestAction,
@@ -101,6 +102,11 @@ export default async function CoordinatorStudentDetailPage({
   const allTerms = await db.academicTerm.findMany({ orderBy: { startDate: "desc" } });
   const allCourses = await db.course.findMany({ where: { isActive: true }, orderBy: { code: "asc" } });
   const thread = student.messageThreads[0];
+  const supersededDocIds = new Set(
+    student.documents
+      .map((d) => d.supersedesId)
+      .filter((id): id is string => Boolean(id))
+  );
 
   if (thread) {
     await db.message.updateMany({
@@ -202,7 +208,7 @@ export default async function CoordinatorStudentDetailPage({
                         {att.course.code} - {att.course.name} ({att.course.akts} AKTS)
                       </div>
                       <div className="text-xs text-slate-500 mt-0.5">
-                        Dönem: {att.term.academicYear} {att.term.semester} | Durum:{" "}
+                        Dönem: {att.term.academicYear} {formatSemester(att.term.semester)} | Durum:{" "}
                         <span className={`font-semibold ${
                           att.status === "PASSED" ? "text-emerald-600" : att.status === "FAILED" ? "text-red-600" : "text-amber-600"
                         }`}>
@@ -268,7 +274,7 @@ export default async function CoordinatorStudentDetailPage({
                 >
                   {allTerms.map((t) => (
                     <option key={t.id} value={t.id}>
-                      {t.academicYear} {t.semester}
+                      {t.academicYear} {formatSemester(t.semester)}
                     </option>
                   ))}
                 </select>
@@ -537,8 +543,17 @@ export default async function CoordinatorStudentDetailPage({
                 {student.documents.map((doc) => (
                   <div key={doc.id} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
-                      <div className="font-medium text-slate-800 flex items-center gap-2">
+                      <div className="font-medium text-slate-800 flex flex-wrap items-center gap-2">
                         {doc.label}
+                        {supersededDocIds.has(doc.id) ? (
+                          <span className="text-[10px] px-2 py-0.5 rounded font-bold bg-slate-200 text-slate-700">
+                            Eski Sürüm (Arşiv)
+                          </span>
+                        ) : doc.supersedesId ? (
+                          <span className="text-[10px] px-2 py-0.5 rounded font-bold bg-blue-100 text-blue-800">
+                            Güncel Sürüm
+                          </span>
+                        ) : null}
                         <span className={`text-[10px] px-2 py-0.5 rounded font-bold ${
                           doc.approvalStatus === "APPROVED"
                             ? "bg-emerald-100 text-emerald-800"
@@ -686,7 +701,7 @@ export default async function CoordinatorStudentDetailPage({
                       <div key={snap.id} className="p-3.5 rounded-lg border border-slate-200 bg-slate-50/70 space-y-2 text-xs">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="font-semibold text-slate-800">
-                            {snap.term ? `${snap.term.academicYear} ${snap.term.semester}` : "Genel Değerlendirme"}
+                            {snap.term ? `${snap.term.academicYear} ${formatSemester(snap.term.semester)}` : "Genel Değerlendirme"}
                             <span className="text-slate-400 font-normal ml-2">
                               · {new Date(snap.evaluatedAt).toLocaleString("tr-TR")}
                             </span>
@@ -721,8 +736,8 @@ export default async function CoordinatorStudentDetailPage({
                                 : key.startsWith("YANDAL_") || key === "MAX_EMPTY_TERMS_DISMISSAL"
                             )
                             .map(([key, meta]) => (
-                              <span key={key} className="px-1.5 py-0.5 bg-white border border-slate-200 rounded font-mono">
-                                {key}: {meta.value} (v{meta.version}, {meta.sourceArticle})
+                              <span key={key} className="px-1.5 py-0.5 bg-white border border-slate-200 rounded font-sans text-[11px]">
+                                <strong>{RULE_KEY_LABELS[key] || key}:</strong> {meta.value} (v{meta.version}, {meta.sourceArticle})
                               </span>
                             ))}
                         </div>

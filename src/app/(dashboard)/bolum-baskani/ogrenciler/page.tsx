@@ -1,6 +1,7 @@
 import { db } from "@/lib/db";
 import { requireUserWithRole } from "@/lib/session";
-import { Users, Shield, CheckCircle2, Clock, AlertTriangle, XCircle } from "lucide-react";
+import { Users, Shield, CheckCircle2, Clock, XCircle, Award } from "lucide-react";
+import { formatSemester } from "@/lib/labels";
 
 export default async function DepartmentHeadStudentsPage() {
   await requireUserWithRole(["DEPARTMENT_HEAD"]);
@@ -44,7 +45,8 @@ export default async function DepartmentHeadStudentsPage() {
 
       {/* Student List Table (Read-Only) */}
       <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-        <table className="min-w-full divide-y divide-slate-200 text-sm">
+        <div className="overflow-x-auto">
+          <table className="min-w-full divide-y divide-slate-200 text-sm">
           <thead className="bg-slate-50 text-slate-600 text-left font-semibold">
             <tr>
               <th className="px-6 py-3">Öğrenci No</th>
@@ -76,6 +78,10 @@ export default async function DepartmentHeadStudentsPage() {
                     ? { label: "Donduruldu", bg: "bg-blue-100 text-blue-800", icon: Clock }
                     : enrollment?.status === "REMOVED"
                     ? { label: "Kaydı Silindi", bg: "bg-red-100 text-red-800", icon: XCircle }
+                    : enrollment?.status === "COMPLETED"
+                    ? { label: "Mezun / Tamamlandı", bg: "bg-purple-100 text-purple-800", icon: Award }
+                    : enrollment?.status === "WITHDRAWN"
+                    ? { label: "Ayrıldı", bg: "bg-slate-200 text-slate-700", icon: XCircle }
                     : { label: enrollment?.status || "Aktif", bg: "bg-slate-100 text-slate-700", icon: CheckCircle2 };
 
                 const StatusIcon = statusBadge.icon;
@@ -105,7 +111,7 @@ export default async function DepartmentHeadStudentsPage() {
                         <span>
                           {latestTermStatus.mainGano.toFixed(2)}
                           <span className="text-[10px] text-slate-400 block font-normal">
-                            {latestTermStatus.term.academicYear} {latestTermStatus.term.semester}
+                            {latestTermStatus.term.academicYear} {formatSemester(latestTermStatus.term.semester)}
                           </span>
                         </span>
                       ) : (
@@ -122,7 +128,8 @@ export default async function DepartmentHeadStudentsPage() {
               })
             )}
           </tbody>
-        </table>
+          </table>
+        </div>
       </div>
     </div>
   );

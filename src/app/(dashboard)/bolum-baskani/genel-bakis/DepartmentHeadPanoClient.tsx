@@ -8,7 +8,7 @@ export interface RiskStudent {
   id: string;
   name: string;
   programType: string;
-  status: "Silinme bekliyor" | "Aktif";
+  status: string;
   warning: "Kırmızı" | "Sarı";
   reason: string;
 }

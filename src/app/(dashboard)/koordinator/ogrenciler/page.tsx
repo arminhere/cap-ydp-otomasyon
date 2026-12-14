@@ -81,7 +81,8 @@ export default async function CoordinatorStudentsPage() {
 
       {/* Student List Table */}
       <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-        <table className="min-w-full divide-y divide-slate-200 text-sm">
+        <div className="overflow-x-auto">
+          <table className="min-w-full divide-y divide-slate-200 text-sm">
           <thead className="bg-slate-50 text-slate-600 text-left font-semibold">
             <tr>
               <th className="px-6 py-3">Öğrenci No</th>
@@ -172,7 +173,8 @@ export default async function CoordinatorStudentsPage() {
               </tr>
             ))}
           </tbody>
-        </table>
+          </table>
+        </div>
       </div>
     </div>
   );

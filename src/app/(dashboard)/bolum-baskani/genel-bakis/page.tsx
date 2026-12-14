@@ -1,6 +1,7 @@
 import { requireUserWithRole } from "@/lib/session";
 import { db } from "@/lib/db";
 import { evaluateStudentRules, getProgramRules } from "@/lib/rules";
+import { formatEnrollmentStatus } from "@/lib/labels";
 import {
   DepartmentHeadPanoClient,
   DocumentRow,
@@ -62,14 +63,7 @@ export default async function DepartmentHeadOverviewPage() {
     if (!enrollment) continue;
 
     const progType = enrollment.program.type === "CAP" ? "ÇAP" : "Yan Dal";
-    const statusLabel =
-      enrollment.status === "ACTIVE"
-        ? "Aktif"
-        : enrollment.status === "REMOVED"
-        ? "Silinme bekliyor"
-        : enrollment.status === "FROZEN"
-        ? "Donduruldu"
-        : "Aktif";
+    const statusLabel = formatEnrollmentStatus(enrollment.status);
 
     const applicableRules = enrollment.program.type === "YANDAL" ? ydpRules : capRules;
     const studentAlerts = evaluateStudentRules(enrollment, applicableRules);
@@ -82,7 +76,7 @@ export default async function DepartmentHeadOverviewPage() {
         id: s.id,
         name: `${s.firstName} ${s.lastName}`,
         programType: progType,
-        status: statusLabel as "Silinme bekliyor" | "Aktif",
+        status: statusLabel,
         warning: primaryAlert.level,
         reason: `${primaryAlert.text} (${primaryAlert.sourceArticle})`,
       });

@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { requireUserWithRole, getCurrentUser } from "@/lib/session";
 import { generateForm01Docx } from "@/lib/docx";
 import { logAudit } from "@/lib/audit";
+import { formatSemester } from "@/lib/labels";
 
 export async function submitCourseSelectionAction(
   enrollmentId: string,
@@ -165,6 +166,7 @@ export async function approveCourseSelectionAction(requestId: string) {
     include: {
       enrollment: {
         include: {
+          program: true,
           student: { include: { homeDepartment: true } },
           protocol: true,
         },
@@ -187,8 +189,12 @@ export async function approveCourseSelectionAction(requestId: string) {
     name: i.course.name,
   }));
 
-  // Generate FORM01 (.docx)
+  const isYdp = request.enrollment.program.type === "YANDAL";
+  const semLabel = formatSemester(request.term.semester);
+
+  // Generate FORM01 (ÇAP) or Yan Dal Ders Kayıt Formu (YDP) (.docx)
   const docxBuffer = await generateForm01Docx({
+    programType: isYdp ? "YANDAL" : "CAP",
     programStudentNo: student.programStudentNo,
     studentName: `${student.firstName} ${student.lastName}`,
     homeFaculty: student.homeDepartment.faculty,
@@ -207,8 +213,12 @@ export async function approveCourseSelectionAction(requestId: string) {
         enrollmentId: request.enrollmentId,
         termId: request.termId,
         documentType: "COURSE_FORM_SIGNED",
-        label: `FORM01 - ${request.term.academicYear} ${request.term.semester}`,
-        originalName: `FORM01_${student.programStudentNo}_${request.term.academicYear}.docx`,
+        label: isYdp
+          ? `Yan Dal Ders Kayıt Formu - ${request.term.academicYear} ${semLabel}`
+          : `FORM01 - ${request.term.academicYear} ${semLabel}`,
+        originalName: isYdp
+          ? `YDP_DersKayit_${student.programStudentNo}_${request.term.academicYear}.docx`
+          : `FORM01_${student.programStudentNo}_${request.term.academicYear}.docx`,
         mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         sizeBytes: docxBuffer.length,
         sha256: "generated_sha256",

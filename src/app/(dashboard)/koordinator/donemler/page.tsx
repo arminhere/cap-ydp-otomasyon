@@ -26,7 +26,8 @@ export default async function CoordinatorTermsPage() {
       </div>
 
       <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-        <table className="min-w-full divide-y divide-slate-200 text-sm">
+        <div className="overflow-x-auto">
+          <table className="min-w-full divide-y divide-slate-200 text-sm">
           <thead className="bg-slate-50 text-slate-600 font-semibold text-left">
             <tr>
               <th className="px-6 py-3">Akademik Yıl ve Dönem</th>
@@ -63,7 +64,8 @@ export default async function CoordinatorTermsPage() {
               </tr>
             ))}
           </tbody>
-        </table>
+          </table>
+        </div>
       </div>
     </div>
   );

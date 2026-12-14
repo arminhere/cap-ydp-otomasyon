@@ -1,8 +1,9 @@
 import { db } from "@/lib/db";
-import { Settings, Shield, Save, History, Clock } from "lucide-react";
+import { Settings, Shield, Save, History } from "lucide-react";
 import { revalidatePath } from "next/cache";
 import { logAudit } from "@/lib/audit";
 import { requireUserWithRole } from "@/lib/session";
+import { RULE_KEY_LABELS } from "@/lib/labels";
 
 export default async function CoordinatorSettingsPage() {
   const rules = await db.programRule.findMany({
@@ -36,16 +37,16 @@ export default async function CoordinatorSettingsPage() {
             <div key={rule.id} className="py-4 first:pt-0 flex flex-col md:flex-row md:items-center justify-between gap-4">
               <div className="space-y-0.5">
                 <div className="font-semibold text-slate-800 flex flex-wrap items-center gap-2">
-                  {rule.description}
-                  <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-600 font-mono text-xs">
-                    {rule.ruleKey}
-                  </span>
+                  <span>{RULE_KEY_LABELS[rule.ruleKey] || rule.description}</span>
                   <span className="px-2 py-0.5 rounded bg-blue-50 text-blue-700 font-bold text-xs">
-                    v{rule.version}
+                    Sürüm v{rule.version}
                   </span>
                   <span className="px-2 py-0.5 rounded bg-purple-50 text-purple-700 font-bold text-xs">
                     Madde: {rule.sourceArticle}
                   </span>
+                </div>
+                <div className="text-xs text-slate-500">
+                  {rule.description}
                 </div>
                 <div className="text-xs text-slate-400">
                   Program: {rule.program.name} · Yürürlük Tarihi: {new Date(rule.effectiveFrom).toLocaleDateString("tr-TR")}
@@ -150,7 +151,7 @@ export default async function CoordinatorSettingsPage() {
               <thead className="bg-slate-50 text-slate-600 font-semibold text-left">
                 <tr>
                   <th className="px-4 py-2.5">Tarih</th>
-                  <th className="px-4 py-2.5">Kural Anahtarı</th>
+                  <th className="px-4 py-2.5">Kural / Parametre</th>
                   <th className="px-4 py-2.5">Sürüm</th>
                   <th className="px-4 py-2.5">Yönerge Maddesi</th>
                   <th className="px-4 py-2.5">Eski Eşik</th>
@@ -164,7 +165,9 @@ export default async function CoordinatorSettingsPage() {
                     <td className="px-4 py-2 text-slate-500 whitespace-nowrap">
                       {new Date(h.createdAt).toLocaleString("tr-TR")}
                     </td>
-                    <td className="px-4 py-2 font-bold text-blue-900">{h.ruleKey}</td>
+                    <td className="px-4 py-2 font-sans font-semibold text-blue-900">
+                      {RULE_KEY_LABELS[h.ruleKey] || h.ruleKey}
+                    </td>
                     <td className="px-4 py-2 text-blue-700 font-semibold">v{h.version ?? 1}</td>
                     <td className="px-4 py-2 text-purple-700 font-sans">{h.sourceArticle || "-"}</td>
                     <td className="px-4 py-2 text-slate-500 line-through">{h.oldValue.toFixed(2)}</td>

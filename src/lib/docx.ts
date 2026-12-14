@@ -3,6 +3,7 @@ import path from "path";
 import PizZip from "pizzip";
 
 export interface Form01Data {
+  programType?: "CAP" | "YANDAL";
   programStudentNo: string;
   studentName: string;
   homeFaculty: string;
@@ -112,6 +113,15 @@ export async function generateForm01Docx(data: Form01Data): Promise<Buffer> {
     docXml = docXml.replace(/(Güz\s*:\s*<\/w:t>[\s\S]*?<w:t>)☐(<\/w:t>)/, "$1☑$2");
   } else {
     docXml = docXml.replace(/(Bahar:\s*<\/w:t>[\s\S]*?<w:t>)☐(<\/w:t>)/, "$1☑$2");
+  }
+
+  // Adapt labels to Yan Dal Ders Kayıt Formu when generating for YDP students
+  if (data.programType === "YANDAL") {
+    docXml = docXml
+      .replace(/ÇİFT ANADAL DERS KAYIT FORMU/g, "YAN DAL DERS KAYIT FORMU")
+      .replace(/ÇİFT ANADAL/g, "YAN DAL")
+      .replace(/Çift Anadal/g, "Yan Dal")
+      .replace(/çift anadal/g, "yan dal");
   }
 
   // Populate course table rows

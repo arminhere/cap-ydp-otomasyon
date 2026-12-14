@@ -1,6 +1,7 @@
 import { requireUserWithRole } from "@/lib/session";
 import { db } from "@/lib/db";
 import { evaluateStudentRules, getProgramRules } from "@/lib/rules";
+import { formatEnrollmentStatus } from "@/lib/labels";
 import {
   CoordinatorPanoClient,
   PendingApproval,
@@ -80,14 +81,7 @@ export default async function CoordinatorPanoPage() {
     if (!enrollment) continue;
 
     const progType = enrollment.program.type === "CAP" ? "ÇAP" : "Yan Dal";
-    const statusLabel =
-      enrollment.status === "ACTIVE"
-        ? "Aktif"
-        : enrollment.status === "REMOVED"
-        ? "Silinme bekliyor"
-        : enrollment.status === "FROZEN"
-        ? "Donduruldu"
-        : "Aktif";
+    const statusLabel = formatEnrollmentStatus(enrollment.status);
 
     // Dynamic rule evaluation based on official regulations
     const applicableRules = enrollment.program.type === "YANDAL" ? ydpRules : capRules;
@@ -115,8 +109,8 @@ export default async function CoordinatorPanoPage() {
       id: s.id,
       name: `${s.firstName} ${s.lastName}`,
       programType: progType,
-      homeDepartment: s.homeDepartment?.name || "[Bölüm]",
-      status: statusLabel as "Aktif" | "Silinme bekliyor",
+      homeDepartment: s.homeDepartment?.name || "Belirtilmedi",
+      status: statusLabel,
       warning: warningLevel,
       warningText: warningMsg,
     });
