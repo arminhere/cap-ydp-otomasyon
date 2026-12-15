@@ -25,7 +25,7 @@ import {
   recordRetroactiveAttemptAction,
 } from "@/actions/gradeActions";
 import { DeleteStudentButton } from "@/components/DeleteStudentButton";
-import { GradeEntryRowForm, TermGanoForm } from "@/components/ActionFeedbackForms";
+import { DocumentUploadForm, GradeEntryRowForm, TermGanoForm } from "@/components/ActionFeedbackForms";
 import { formatSemester, RULE_KEY_LABELS } from "@/lib/labels";
 import {
   reviewDocumentAction,
@@ -37,6 +37,7 @@ import { requireUserWithRole } from "@/lib/session";
 import {
   updateCoordinatorNoteAction,
   executeAdminDecisionAction,
+  toggleAnaDalGraduatedAction,
 } from "@/actions/studentActions";
 
 export default async function CoordinatorStudentDetailPage({
@@ -64,6 +65,7 @@ export default async function CoordinatorStudentDetailPage({
           },
           termStatuses: {
             include: { term: true },
+            orderBy: { term: { startDate: "desc" } },
           },
           ruleEvaluations: {
             include: { term: true },
@@ -210,19 +212,40 @@ export default async function CoordinatorStudentDetailPage({
                       <div className="text-xs text-slate-500 mt-0.5">
                         Dönem: {att.term.academicYear} {formatSemester(att.term.semester)} | Durum:{" "}
                         <span className={`font-semibold ${
-                          att.status === "PASSED" ? "text-emerald-600" : att.status === "FAILED" ? "text-red-600" : "text-amber-600"
+                          att.status === "PASSED"
+                            ? "text-emerald-600"
+                            : att.status === "FAILED"
+                            ? "text-red-600"
+                            : att.status === "WITHDRAWN"
+                            ? "text-slate-500"
+                            : "text-amber-600"
                         }`}>
-                          {att.status === "PASSED" ? "GEÇTİ" : att.status === "FAILED" ? "KALDI" : att.status === "EXEMPT" ? "MUAF" : "KAYITLI"}
+                          {att.status === "PASSED"
+                            ? "GEÇTİ"
+                            : att.status === "FAILED"
+                            ? "KALDI"
+                            : att.status === "EXEMPT"
+                            ? "MUAF"
+                            : att.status === "WITHDRAWN"
+                            ? "İPTAL EDİLDİ"
+                            : "KAYITLI"}
                         </span>
                         {att.letterGrade && ` (Harf Notu: ${att.letterGrade})`}
+                        {att.proposedLetterGrade && att.status === "ENROLLED" && (
+                          <span className="ml-2 px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 font-semibold">
+                            Öğrenci Beyanı: {att.proposedLetterGrade}
+                          </span>
+                        )}
                       </div>
                     </div>
 
                     {/* Grade Update Form */}
-                    <GradeEntryRowForm
-                      attemptId={att.id}
-                      defaultGrade={att.letterGrade || "AA"}
-                    />
+                    {att.status !== "WITHDRAWN" && (
+                      <GradeEntryRowForm
+                        attemptId={att.id}
+                        defaultGrade={att.letterGrade || att.proposedLetterGrade || "AA"}
+                      />
+                    )}
                   </div>
                 ))}
               </div>
@@ -434,6 +457,22 @@ export default async function CoordinatorStudentDetailPage({
               <FileText className="w-5 h-5 text-amber-600" /> Öğrenci Belge Arşivi ve Belge Talepleri
             </h2>
 
+            {/* Coordinator Direct Document Upload */}
+            <div className="p-4 bg-blue-50/40 rounded-lg border border-blue-200/80 space-y-3">
+              <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wider">
+                Koordinatör Doğrudan Belge Yükle (Resmi Yazı / Karar / Transkript)
+              </h3>
+              <DocumentUploadForm
+                mode="main"
+                studentId={student.id}
+                terms={allTerms.map((t) => ({
+                  id: t.id,
+                  academicYear: t.academicYear,
+                  semester: t.semester,
+                }))}
+              />
+            </div>
+
             {/* Trackable Document Request Creation Form */}
             <div className="p-4 bg-slate-50 rounded-lg border border-slate-200 space-y-3">
               <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wider">
@@ -602,14 +641,16 @@ export default async function CoordinatorStudentDetailPage({
                           <form
                             action={async (formData) => {
                               "use server";
-                              const note = formData.get("note") as string;
-                              await reviewDocumentAction(doc.id, "REJECTED", note || "Eksik/okunaksız belge.");
+                              const note = (formData.get("note") as string) || "";
+                              await reviewDocumentAction(doc.id, "REJECTED", note);
                             }}
                             className="flex items-center gap-1"
                           >
                             <input
                               type="text"
                               name="note"
+                              required
+                              minLength={3}
                               placeholder="Ret gerekçesi..."
                               className="px-2 py-1 border border-slate-300 rounded text-xs outline-none"
                             />
@@ -762,6 +803,37 @@ export default async function CoordinatorStudentDetailPage({
                 Sistem mevzuat eşiklerine göre uyarı üretir; mezuniyet, sertifika, kayıt dondurma veya ilişik kesme kararlarını gerekçesiyle koordinatör onaylar.
               </p>
 
+              {/* Ana Dal Graduation Verification Toggle (ÇAP m.8(1)(ç) / YDP m.7(8)) */}
+              <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-between gap-2 text-xs">
+                <div>
+                  <span className="font-semibold text-slate-800 block">
+                    Ana Dal Mezuniyet Şartı
+                  </span>
+                  <span className="text-[11px] text-slate-500">
+                    {enrollment.anaDalGraduated
+                      ? "Ana daldan mezuniyeti doğrulanmıştır (Mezuniyet/Sertifika kararı verilebilir)."
+                      : "Ana daldan mezuniyet henüz doğrulanmadı (ÇAP m.8(1)(ç) / YDP m.7(8))."}
+                  </span>
+                </div>
+                <form
+                  action={async () => {
+                    "use server";
+                    await toggleAnaDalGraduatedAction(enrollment.id, !enrollment.anaDalGraduated);
+                  }}
+                >
+                  <button
+                    type="submit"
+                    className={`px-2.5 py-1 rounded font-semibold border transition shrink-0 ${
+                      enrollment.anaDalGraduated
+                        ? "bg-emerald-100 text-emerald-800 border-emerald-300"
+                        : "bg-white text-slate-700 border-slate-300 hover:bg-slate-100"
+                    }`}
+                  >
+                    {enrollment.anaDalGraduated ? "Mezun Onaylı ✓" : "Mezun Onayla"}
+                  </button>
+                </form>
+              </div>
+
               <form
                 action={async (formData) => {
                   "use server";
@@ -782,7 +854,7 @@ export default async function CoordinatorStudentDetailPage({
                     <option value="ACTIVE">Aktif (Öğrenim devam ediyor)</option>
                     <option value="FROZEN">Donduruldu (Mazeret/Dönem İzni - m.9(ç))</option>
                     <option value="REMOVED">Kayıt Silindi (İlişik Kesildi - m.9(d)/(e))</option>
-                    <option value="COMPLETED">Mezun / Sertifika Hak Kazandı (ÇAP m.8 / YDP m.8)</option>
+                    <option value="COMPLETED">Mezun / Sertifika Hak Kazandı (ÇAP m.8 / YDP m.7(8))</option>
                     <option value="WITHDRAWN">Kendi İsteğiyle Ayrıldı (m.9(a))</option>
                   </select>
                 </div>

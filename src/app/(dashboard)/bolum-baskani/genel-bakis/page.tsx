@@ -1,7 +1,7 @@
 import { requireUserWithRole } from "@/lib/session";
 import { db } from "@/lib/db";
 import { evaluateStudentRules, getProgramRules } from "@/lib/rules";
-import { formatEnrollmentStatus } from "@/lib/labels";
+import { DOC_TYPE_LABELS, formatEnrollmentStatus } from "@/lib/labels";
 import {
   DepartmentHeadPanoClient,
   DocumentRow,
@@ -48,7 +48,7 @@ export default async function DepartmentHeadOverviewPage() {
         include: {
           program: true,
           termStatuses: {
-            orderBy: { createdAt: "desc" },
+            orderBy: { term: { startDate: "desc" } },
             take: 2,
             include: { term: true },
           },
@@ -66,7 +66,16 @@ export default async function DepartmentHeadOverviewPage() {
     const statusLabel = formatEnrollmentStatus(enrollment.status);
 
     const applicableRules = enrollment.program.type === "YANDAL" ? ydpRules : capRules;
-    const studentAlerts = evaluateStudentRules(enrollment, applicableRules);
+    const studentAlerts = evaluateStudentRules(
+      {
+        ...enrollment,
+        student: {
+          admissionGano: s.admissionGano,
+          admissionSemester: s.admissionSemester,
+        },
+      },
+      applicableRules
+    );
 
     if (studentAlerts.length > 0) {
       const primaryAlert =
@@ -95,12 +104,7 @@ export default async function DepartmentHeadOverviewPage() {
   const documents: DocumentRow[] = recentDocs.map((d) => ({
     id: d.id,
     studentName: `${d.student.firstName} ${d.student.lastName}`,
-    docType:
-      d.documentType === "TRANSCRIPT"
-        ? "Transkript"
-        : d.documentType === "COURSE_FORM_SIGNED"
-        ? "İmzalı FORM01"
-        : "İmzalı protokol",
+    docType: DOC_TYPE_LABELS[d.documentType] || "Diğer Resmi Belge",
     dateStr: new Date(d.uploadedAt).toLocaleDateString("tr-TR", {
       day: "numeric",
       month: "short",

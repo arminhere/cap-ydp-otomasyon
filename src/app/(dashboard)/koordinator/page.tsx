@@ -63,7 +63,7 @@ export default async function CoordinatorPanoPage() {
         include: {
           program: true,
           termStatuses: {
-            orderBy: { createdAt: "desc" },
+            orderBy: { term: { startDate: "desc" } },
             take: 2,
             include: { term: true },
           },
@@ -85,7 +85,16 @@ export default async function CoordinatorPanoPage() {
 
     // Dynamic rule evaluation based on official regulations
     const applicableRules = enrollment.program.type === "YANDAL" ? ydpRules : capRules;
-    const studentAlerts = evaluateStudentRules(enrollment, applicableRules);
+    const studentAlerts = evaluateStudentRules(
+      {
+        ...enrollment,
+        student: {
+          admissionGano: s.admissionGano,
+          admissionSemester: s.admissionSemester,
+        },
+      },
+      applicableRules
+    );
 
     let warningLevel: "—" | "Sarı" | "Kırmızı" = "—";
     let warningMsg = "";

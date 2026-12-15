@@ -19,6 +19,7 @@ const coordinatorNav: NavItem[] = [
   { href: "/koordinator/ogrenciler", label: "Öğrenciler", matchPrefixes: ["/koordinator/ogrenciler", "/koordinator/ogrenci"] },
   { href: "/koordinator/onaylar", label: "Belgeler" },
   { href: "/koordinator/protokoller", label: "Protokoller" },
+  { href: "/koordinator/donemler", label: "Dönemler" },
   { href: "/yonergeler", label: "Yönergeler" },
   { href: "/koordinator/ayarlar", label: "Yönetim" },
 ];
@@ -28,6 +29,7 @@ const studentNav: NavItem[] = [
   { href: "/ogrenci/belgelerim", label: "Belgelerim" },
   { href: "/ogrenci/ders-secimi", label: "Ders Seç" },
   { href: "/ogrenci/mesajlar", label: "Mesajlar" },
+  { href: "/ogrenci/profil", label: "Profilim" },
   { href: "/yonergeler", label: "Yönergeler" },
 ];
 

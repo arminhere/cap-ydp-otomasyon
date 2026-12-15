@@ -1,8 +1,10 @@
 import { requireUserWithRole } from "@/lib/session";
 import { db } from "@/lib/db";
 import Link from "next/link";
-import { History, Info } from "lucide-react";
-import { PROTOCOL_FOOTNOTES, formatSemester, formatEnrollmentStatus } from "@/lib/labels";
+import { History, Info, AlertTriangle } from "lucide-react";
+import { PROTOCOL_FOOTNOTES, formatEnrollmentStatus } from "@/lib/labels";
+import { evaluateStudentRules, getProgramRules } from "@/lib/rules";
+import { StudentGradeProposalForm } from "@/components/ActionFeedbackForms";
 
 export default async function StudentProgressPage() {
   const user = await requireUserWithRole(["STUDENT"]);
@@ -24,6 +26,10 @@ export default async function StudentProgressPage() {
           attempts: {
             include: { course: true, term: true },
             orderBy: { createdAt: "desc" },
+          },
+          termStatuses: {
+            include: { term: true },
+            orderBy: { term: { startDate: "desc" } },
           },
           courseOverrides: {
             include: { course: true },
@@ -53,22 +59,14 @@ export default async function StudentProgressPage() {
   let enrolledAkts = 0;
 
   if (activeTerm) {
-    const activeReq = await db.courseSelectionRequest.findFirst({
-      where: {
-        enrollmentId: enrollment.id,
-        termId: activeTerm.id,
-        status: "APPROVED",
-      },
-      include: {
-        items: { include: { course: true, protocolItem: true } },
-      },
-    });
-    if (activeReq) {
-      activeReq.items.forEach((item) => {
-        enrolledProtocolItemIds.add(item.protocolItemId);
-        if (item.course?.code) enrolledCourseCodes.add(item.course.code);
-        enrolledAkts += item.protocolItem?.akts || item.course?.akts || 0;
-      });
+    // Only count currently ENROLLED (not yet graded) attempts in the active term
+    const activeEnrolledAttempts = enrollment.attempts.filter(
+      (a) => a.termId === activeTerm.id && a.status === "ENROLLED"
+    );
+    for (const att of activeEnrolledAttempts) {
+      if (att.protocolItemId) enrolledProtocolItemIds.add(att.protocolItemId);
+      if (att.course?.code) enrolledCourseCodes.add(att.course.code);
+      enrolledAkts += att.course?.akts || 0;
     }
   }
 
@@ -124,12 +122,30 @@ export default async function StudentProgressPage() {
 
   const passedAkts = protocolPassedAkts + overridePassedAkts;
 
+  const isYandal = enrollment.program.type === "YANDAL";
+  const rules = await getProgramRules(isYandal ? "YANDAL" : "CAP");
+  const studentAlerts = evaluateStudentRules(
+    {
+      ...enrollment,
+      student: {
+        admissionGano: student?.admissionGano,
+        admissionSemester: student?.admissionSemester,
+      },
+    },
+    rules
+  );
+
+  const ydpRequiredAkts = rules.YANDAL_REQUIRED_AKTS ?? 30;
+  const ydpMinCourses = rules.YANDAL_MIN_COURSES ?? 6;
+  const completedDistinctCoursesCount = completedCourseIds.size;
+
   const activeProtocolAkts = activeProtocolItems.reduce((sum, item) => sum + item.akts, 0);
   const overrideAddedAkts = addedOverrides.reduce((sum, ov) => sum + ov.course.akts, 0);
-  const totalRequiredAkts =
+  const poolTotalAkts =
     enrollment.courseOverrides.length > 0
       ? activeProtocolAkts + overrideAddedAkts
       : enrollment.protocol.totalAkts;
+  const totalRequiredAkts = isYandal ? ydpRequiredAkts : poolTotalAkts;
 
   const remainingAkts = Math.max(0, totalRequiredAkts - passedAkts);
 
@@ -167,6 +183,44 @@ export default async function StudentProgressPage() {
           </span>
         </div>
       </div>
+
+      {/* Academic Rule Warnings Banner (shown to both Coordinator & Student per Directive) */}
+      {studentAlerts.length > 0 && (
+        <div className="space-y-2">
+          {studentAlerts.map((alert, idx) => (
+            <div
+              key={idx}
+              className={`p-4 rounded-lg border text-sm flex items-start gap-3 ${
+                alert.level === "Kırmızı"
+                  ? "bg-red-50 border-red-200 text-red-900"
+                  : "bg-amber-50 border-amber-200 text-amber-900"
+              }`}
+            >
+              <AlertTriangle
+                className={`w-5 h-5 shrink-0 mt-0.5 ${
+                  alert.level === "Kırmızı" ? "text-red-600" : "text-amber-600"
+                }`}
+              />
+              <div>
+                <div className="font-semibold">
+                  {alert.level === "Kırmızı" ? "Kritik Mevzuat Uyarısı" : "Mevzuat Uyarısı"} [{alert.sourceArticle}]
+                </div>
+                <p className="text-xs mt-0.5">{alert.text}</p>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {isYandal && (
+        <div className="p-3.5 rounded-lg bg-blue-50 border border-blue-200 text-xs text-blue-900">
+          <strong>Yan Dal Tamamlama Şartı (YDP m.5(1)(g)):</strong> Bölümün{" "}
+          <strong>{poolTotalAkts} AKTS</strong>&apos;lik ders havuzundan en az{" "}
+          <strong>{ydpRequiredAkts} AKTS</strong> ve <strong>{ydpMinCourses} ders</strong>{" "}
+          tamamlanmalıdır (Şu ana kadar tamamlanan: <strong>{completedDistinctCoursesCount}/{ydpMinCourses} ders</strong>,{" "}
+          <strong>{passedAkts}/{ydpRequiredAkts} AKTS</strong>).
+        </div>
+      )}
 
       {/* 4 Metric Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -230,12 +284,7 @@ export default async function StudentProgressPage() {
 
                 if (isRemovedByOverride) {
                   pillText = "Çıkarıldı (İntibak)";
-                } else if (
-                  enrolledProtocolItemIds.has(item.id) ||
-                  (courseCode && enrolledCourseCodes.has(courseCode))
-                ) {
-                  pillText = "Kayıtlı";
-                } else if (latestAttempt) {
+                } else if (latestAttempt && latestAttempt.status !== "ENROLLED") {
                   letterGradeText = latestAttempt.letterGrade || "—";
                   if (latestAttempt.status === "PASSED") {
                     pillText = "Geçti";
@@ -243,9 +292,13 @@ export default async function StudentProgressPage() {
                     pillText = "Muaf";
                   } else if (latestAttempt.status === "FAILED") {
                     pillText = "Kaldı";
-                  } else {
-                    pillText = "Kayıtlı";
                   }
+                } else if (
+                  enrolledProtocolItemIds.has(item.id) ||
+                  (courseCode && enrolledCourseCodes.has(courseCode)) ||
+                  latestAttempt?.status === "ENROLLED"
+                ) {
+                  pillText = "Kayıtlı";
                 }
 
                 return (
@@ -406,7 +459,7 @@ export default async function StudentProgressPage() {
                   <th className="py-2.5 px-3">AKTS</th>
                   <th className="py-2.5 px-3">Harf Notu</th>
                   <th className="py-2.5 px-3">Durum</th>
-                  <th className="py-2.5 px-3">Kayıt Türü</th>
+                  <th className="py-2.5 px-3">Kayıt / Dönem Sonu Not Beyanı</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 font-mono">
@@ -449,7 +502,23 @@ export default async function StudentProgressPage() {
                         </span>
                       </td>
                       <td className="py-2.5 px-3 font-sans text-slate-400 text-[11px]">
-                        {att.verifiedBy ? "Koordinatör Onaylı" : "Kayıtlı"}
+                        {att.status === "ENROLLED" ? (
+                          <div className="space-y-1">
+                            <StudentGradeProposalForm
+                              attemptId={att.id}
+                              defaultGrade={att.proposedLetterGrade}
+                            />
+                            {att.proposedLetterGrade && (
+                              <span className="text-[10px] text-blue-700 font-medium block">
+                                Beyan edilen: {att.proposedLetterGrade} (Koordinatör onayı bekliyor)
+                              </span>
+                            )}
+                          </div>
+                        ) : att.verifiedBy ? (
+                          "Koordinatör Onaylı"
+                        ) : (
+                          "Kayıtlı"
+                        )}
                       </td>
                     </tr>
                   );

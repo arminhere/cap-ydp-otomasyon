@@ -59,7 +59,8 @@ export default async function CoordinatorSettingsPage() {
                   const actor = await requireUserWithRole(["COORDINATOR"]);
                   const val = parseFloat(formData.get("value") as string);
                   const reason = (formData.get("reason") as string) || "Senato kararı güncellemesi";
-                  if (isNaN(val)) return;
+                  if (!Number.isFinite(val) || val <= 0) return;
+                  if (rule.ruleKey.includes("GANO") && val > 4) return;
 
                   const before = await db.programRule.findUnique({ where: { id: rule.id } });
                   if (!before) return;
@@ -116,6 +117,8 @@ export default async function CoordinatorSettingsPage() {
                   <input
                     type="number"
                     step="0.01"
+                    min="0.01"
+                    max={rule.ruleKey.includes("GANO") ? 4 : 300}
                     name="value"
                     defaultValue={Number(rule.value.toFixed(2))}
                     required

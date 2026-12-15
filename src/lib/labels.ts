@@ -9,6 +9,18 @@ export const PROTOCOL_FOOTNOTES: Record<number, string> = {
   8: "Öğrenci Elektrik-Elektronik Müh. bölümünden 3302556 kodlu Veri İletişim Teknikleri (5. Yarıyıl Teknik Seçmeli) dersini alırsa 3301770 kodlu Veri İletişim Teknikleri (7. Yarıyıl Teknik Seçmeli) dersinden muaf sayılacaktır.",
 };
 
+export const DOC_TYPE_LABELS: Record<string, string> = {
+  TRANSCRIPT: "ÇAP / YDP Transkripti",
+  COURSE_FORM_SIGNED: "İmzalı Ders Kayıt Formu (FORM01)",
+  PROTOCOL_SIGNED: "İmzalı Kabul ve Protokol Formu",
+  STUDENT_CERTIFICATE: "Öğrenci Belgesi",
+  MAIN_GANO_DOCUMENT: "Ana Dal GANO Belgesi",
+  PETITION: "Dilekçe",
+  EXEMPTION_FORM: "Özel Şartlı Muafiyet Formu",
+  FREEZE_DECISION: "Kayıt Dondurma / İzin Kararı",
+  OTHER: "Diğer Resmi Belge",
+};
+
 export const RULE_KEY_LABELS: Record<string, string> = {
   MIN_ENTRY_GANO: "ÇAP Başvuru Asgari GANO",
   DISMISSAL_GANO_WARNING: "ÇAP Tek Seferlik GANO Alt Sınırı",
@@ -16,11 +28,17 @@ export const RULE_KEY_LABELS: Record<string, string> = {
   MAX_EMPTY_TERMS_DISMISSAL: "Üst Üste Ders Alınmayan Azami Dönem",
   GANO_WARNING_MARGIN: "GANO Uyarı Yaklaşma Payı",
   CAP_REQUIRED_AKTS: "ÇAP Asgari AKTS Yükü",
+  CAP_MIN_ENTRY_SEMESTER: "ÇAP Başvuru En Erken Yarıyıl",
+  CAP_MAX_ENTRY_SEMESTER: "ÇAP Başvuru En Geç Yarıyıl",
+  CAP_MAX_DURATION_YEARS: "ÇAP Azami Öğrenim Süresi (Yıl)",
   YANDAL_MIN_ENTRY_GANO: "Yan Dal Başvuru Asgari GANO",
+  YANDAL_MIN_ENTRY_SEMESTER: "Yan Dal Başvuru En Erken Yarıyıl",
+  YANDAL_MAX_ENTRY_SEMESTER: "Yan Dal Başvuru En Geç Yarıyıl",
   YANDAL_MAIN_GANO_DISMISSAL: "Yan Dal Ana Dal Asgari GANO",
   YANDAL_PROGRAM_GANO_DISMISSAL: "Yan Dal Program Asgari GANO",
   YANDAL_REQUIRED_AKTS: "Yan Dal Sertifika Asgari AKTS",
   YANDAL_MIN_COURSES: "Yan Dal Asgari Ders Sayısı",
+  YANDAL_MAX_EXTRA_TERMS: "Yan Dal Azami Ek Yarıyıl",
 };
 
 export const AUDIT_ACTION_LABELS: Record<string, string> = {
@@ -38,6 +56,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   REJECT_COURSE_SELECTION: "Ders Seçimi Reddi",
   CANCEL_APPROVED_COURSE_SELECTION: "Onaylı Ders Seçimi Gerekçeli İptali",
   VERIFY_COURSE_GRADE: "Dönem Harf Notu Onayı",
+  PROPOSE_COURSE_GRADE: "Öğrenci Dönem Notu Önerisi",
   RECORD_TERM_GANO: "Dönem GANO Kaydı ve Kural Kontrolü",
   RECORD_RETROACTIVE_COURSE_ATTEMPT: "Geriye Dönük Ders / Not İşleme",
   UPLOAD_DOCUMENT: "Belge Yükleme",
@@ -51,6 +70,10 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   DEACTIVATE_COURSE: "Katalog Dersi Pasife Alma",
   STUDENT_COURSE_OVERRIDE: "Öğrenciye Özel İntibak Ders İşlemi",
   UPDATE_PROGRAM_RULE: "Yönerge Kural Eşiği Güncelleme",
+  CREATE_ACADEMIC_TERM: "Yeni Akademik Dönem Oluşturma",
+  UPDATE_ACADEMIC_TERM: "Akademik Dönem Takvimi Güncelleme",
+  ACTIVATE_ACADEMIC_TERM: "Aktif Akademik Dönem Değişikliği",
+  UPDATE_ANA_DAL_GRADUATION: "Ana Dal Mezuniyet Durumu Güncelleme",
 };
 
 export const AUDIT_ENTITY_LABELS: Record<string, string> = {

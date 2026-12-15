@@ -2,9 +2,27 @@
 
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
-import { requireUserWithRole } from "@/lib/session";
+import { requireUserWithRole, getCurrentUser } from "@/lib/session";
 import { logAudit } from "@/lib/audit";
-import { createRuleEvaluationSnapshot, getProgramRules } from "@/lib/rules";
+import {
+  computeAndSyncEmptyTermStreak,
+  createRuleEvaluationSnapshot,
+  getProgramRules,
+} from "@/lib/rules";
+
+const VALID_LETTER_GRADES = new Set([
+  "AA",
+  "BA",
+  "BB",
+  "CB",
+  "CC",
+  "DC",
+  "DD",
+  "FD",
+  "FF",
+]);
+
+const PASSING_LETTER_GRADES = new Set(["AA", "BA", "BB", "CB", "CC"]);
 
 export async function recordGradeAction(
   attemptId: string,
@@ -13,9 +31,15 @@ export async function recordGradeAction(
 ) {
   const actor = await requireUserWithRole(["COORDINATOR"]);
 
+  const cleanGrade = letterGrade.trim().toUpperCase();
+  if (!VALID_LETTER_GRADES.has(cleanGrade)) {
+    return { error: "Geçersiz harf notu seçildi (AA–FF aralığında olmalıdır)." };
+  }
+
   const attempt = await db.courseAttempt.findUnique({
     where: { id: attemptId },
     include: {
+      term: true,
       enrollment: {
         include: {
           student: {
@@ -34,26 +58,33 @@ export async function recordGradeAction(
     return { error: "Ders deneme kaydı bulunamadı." };
   }
 
-  // Critical Regulation Rule: Department transcript must be uploaded and approved
+  // Term-scoped Transcript Gate: requires an approved departmental transcript for this term
+  // (or an approved transcript uploaded on/after the attempt's term start date when termId was omitted)
   const approvedTranscripts = attempt.enrollment.student.documents;
-  if (approvedTranscripts.length === 0) {
+  const termMatchingTranscript = approvedTranscripts.find(
+    (doc) =>
+      doc.termId === attempt.termId ||
+      (!doc.termId && doc.uploadedAt >= attempt.term.startDate)
+  );
+
+  if (!termMatchingTranscript) {
     return {
-      error:
-        "Yönerge Kuralı: Dönem notlarını onaylamadan önce öğrencinin bölümümüzden aldığı derslerin ÇAP/YDP transkript belgesinin sisteme yüklenmiş ve onaylanmış olması zorunludur.",
+      error: `Yönerge Kuralı: ${attempt.term.academicYear} ${
+        attempt.term.semester === "GUZ" ? "Güz" : "Bahar"
+      } döneminin notlarını onaylamadan önce bu döneme ait ÇAP/YDP transkript belgesinin sisteme yüklenmiş ve onaylanmış olması zorunludur.`,
     };
   }
 
-  const cleanGrade = letterGrade.trim().toUpperCase();
-  const passingGrades = ["AA", "BA", "BB", "CB", "CC"];
-  const isPassed = passingGrades.includes(cleanGrade);
+  const isPassed = PASSING_LETTER_GRADES.has(cleanGrade);
   const status = isPassed ? "PASSED" : "FAILED";
 
   await db.courseAttempt.update({
     where: { id: attemptId },
     data: {
       letterGrade: cleanGrade,
-      numericGrade: numericGrade || null,
+      numericGrade: numericGrade ?? null,
       status,
+      evidenceDocumentId: termMatchingTranscript.id,
       verifiedBy: actor.id,
       verifiedAt: new Date(),
     },
@@ -65,11 +96,98 @@ export async function recordGradeAction(
     entityType: "CourseAttempt",
     entityId: attemptId,
     before: { letterGrade: attempt.letterGrade, status: attempt.status },
-    after: { letterGrade: cleanGrade, status, verifiedBy: actor.id },
+    after: {
+      letterGrade: cleanGrade,
+      status,
+      evidenceDocumentId: termMatchingTranscript.id,
+      verifiedBy: actor.id,
+    },
   });
 
   revalidatePath(`/koordinator/ogrenci/${attempt.enrollment.studentId}`);
   revalidatePath("/ogrenci/ilerleme");
+  return { success: true };
+}
+
+/**
+ * Allows students to propose end-of-term grades ONLY after uploading a transcript for that term;
+ * proposals remain advisory until verified and approved by the Coordinator.
+ */
+export async function submitStudentGradeProposalAction(
+  attemptId: string,
+  letterGrade: string
+) {
+  const user = await getCurrentUser();
+  if (!user || user.role !== "STUDENT" || !user.studentId) {
+    return { error: "Yetkisiz işlem: Yalnızca öğrenciler kendi ders notlarını önerebilir." };
+  }
+
+  const cleanGrade = letterGrade.trim().toUpperCase();
+  if (!VALID_LETTER_GRADES.has(cleanGrade)) {
+    return { error: "Geçersiz harf notu seçildi." };
+  }
+
+  const attempt = await db.courseAttempt.findUnique({
+    where: { id: attemptId },
+    include: {
+      term: true,
+      enrollment: {
+        include: {
+          student: {
+            include: {
+              documents: {
+                where: {
+                  documentType: "TRANSCRIPT",
+                  approvalStatus: { in: ["PENDING", "APPROVED"] },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+  });
+
+  if (!attempt || attempt.enrollment.studentId !== user.studentId) {
+    return { error: "Yetkisiz erişim: Başka bir öğrencinin ders kaydına not giremezsiniz." };
+  }
+
+  if (attempt.status !== "ENROLLED") {
+    return { error: "Yalnızca kesinleşmemiş (Kayıtlı) dersler için dönem sonu not beyanı gönderilebilir." };
+  }
+
+  const hasTranscriptForTerm = attempt.enrollment.student.documents.some(
+    (doc) =>
+      doc.termId === attempt.termId ||
+      (!doc.termId && doc.uploadedAt >= attempt.term.startDate)
+  );
+
+  if (!hasTranscriptForTerm) {
+    return {
+      error:
+        "Zorunlu Kural: Dönem sonu notunuzu onaya göndermeden önce Belgelerim sayfasından ÇAP/YDP transkriptinizi yüklemeniz gerekmektedir.",
+    };
+  }
+
+  await db.courseAttempt.update({
+    where: { id: attemptId },
+    data: {
+      proposedLetterGrade: cleanGrade,
+      proposedAt: new Date(),
+    },
+  });
+
+  await logAudit({
+    actorId: user.id,
+    action: "PROPOSE_COURSE_GRADE",
+    entityType: "CourseAttempt",
+    entityId: attemptId,
+    before: { proposedLetterGrade: attempt.proposedLetterGrade },
+    after: { proposedLetterGrade: cleanGrade },
+  });
+
+  revalidatePath("/ogrenci/ilerleme");
+  revalidatePath(`/koordinator/ogrenci/${user.studentId}`);
   return { success: true };
 }
 
@@ -101,6 +219,13 @@ export async function recordTermGanoAction(
   const normalizedProgGano =
     programGano !== undefined && programGano !== null ? programGano : null;
 
+  const existingBefore = await db.termAcademicStatus.findUnique({
+    where: { enrollmentId_termId: { enrollmentId, termId } },
+  });
+
+  const cleanSourceNote =
+    sourceNote?.trim() || "Öğrenci işleri onaylı resmi transkript belgesi";
+
   const termStatus = await db.termAcademicStatus.upsert({
     where: {
       enrollmentId_termId: { enrollmentId, termId },
@@ -108,7 +233,7 @@ export async function recordTermGanoAction(
     update: {
       mainGano,
       programGano: normalizedProgGano,
-      sourceNote: sourceNote?.trim() || "Öğrenci işleri onaylı resmi transkript belgesi",
+      sourceNote: cleanSourceNote,
       verifiedBy: actor.id,
       verifiedAt: new Date(),
     },
@@ -117,34 +242,33 @@ export async function recordTermGanoAction(
       termId,
       mainGano,
       programGano: normalizedProgGano,
-      sourceNote: sourceNote?.trim() || "Öğrenci işleri onaylı resmi transkript belgesi",
+      sourceNote: cleanSourceNote,
       verifiedBy: actor.id,
       verifiedAt: new Date(),
     },
   });
 
-  // Track cumulative prior ÇAP GANO breaches idempotently (m.9(e))
+  // Track cumulative prior ÇAP GANO breaches chronologically by AcademicTerm.startDate (m.9(e))
   const enrollment = await db.programEnrollment.findUnique({
     where: { id: enrollmentId },
     include: {
       program: true,
       termStatuses: {
-        orderBy: { createdAt: "asc" },
+        orderBy: { term: { startDate: "asc" } },
+        include: { term: true },
       },
     },
   });
 
   if (enrollment?.program.type === "CAP") {
     const capRules = await getProgramRules("CAP");
-    const warningThreshold = capRules.DISMISSAL_GANO_WARNING ?? 2.5;
     const dismissalThreshold = capRules.GRADUATION_MIN_GANO ?? 2.72;
 
+    // Count all prior semesters (all except chronological latest) below 2.72
     let priorBreaches = 0;
     for (const ts of enrollment.termStatuses.slice(0, -1)) {
       if (ts.mainGano === null || ts.mainGano === undefined) continue;
-      if (priorBreaches === 0 && ts.mainGano < warningThreshold) {
-        priorBreaches = 1;
-      } else if (priorBreaches > 0 && ts.mainGano < dismissalThreshold) {
+      if (ts.mainGano < dismissalThreshold) {
         priorBreaches += 1;
       }
     }
@@ -155,15 +279,24 @@ export async function recordTermGanoAction(
     });
   }
 
+  await computeAndSyncEmptyTermStreak(enrollmentId);
+
   await logAudit({
     actorId: actor.id,
     action: "RECORD_TERM_GANO",
     entityType: "TermAcademicStatus",
     entityId: termStatus.id,
+    before: existingBefore
+      ? {
+          mainGano: existingBefore.mainGano,
+          programGano: existingBefore.programGano,
+          sourceNote: existingBefore.sourceNote,
+        }
+      : null,
     after: {
       mainGano,
       programGano: normalizedProgGano,
-      sourceNote: sourceNote?.trim() || "Öğrenci işleri onaylı resmi transkript belgesi",
+      sourceNote: cleanSourceNote,
       verifiedBy: actor.id,
     },
   });
@@ -173,6 +306,7 @@ export async function recordTermGanoAction(
     revalidatePath(`/koordinator/ogrenci/${snapResult.studentId}`);
   }
   revalidatePath("/koordinator");
+  revalidatePath("/ogrenci/ilerleme");
   revalidatePath("/bolum-baskani/genel-bakis");
   revalidatePath("/bolum-baskani/ogrenciler");
 
@@ -203,6 +337,11 @@ export async function recordRetroactiveAttemptAction(
 ) {
   const actor = await requireUserWithRole(["COORDINATOR"]);
 
+  const cleanGrade = letterGrade.trim().toUpperCase();
+  if (!VALID_LETTER_GRADES.has(cleanGrade)) {
+    return { error: "Geçersiz harf notu seçildi." };
+  }
+
   const enrollment = await db.programEnrollment.findUnique({
     where: { id: enrollmentId },
     include: {
@@ -213,22 +352,16 @@ export async function recordRetroactiveAttemptAction(
   });
 
   if (!enrollment) {
-    throw new Error("Öğrenci kaydı bulunamadı.");
+    return { error: "Öğrenci kaydı bulunamadı." };
   }
 
-  // Find corresponding protocol item or match by courseId
-  let protocolItem = enrollment.protocol.items.find((i) => i.courseId === courseId);
-  if (!protocolItem) {
-    // If elective slot or not directly matched, pick the first applicable item
-    protocolItem = enrollment.protocol.items[0];
-  }
-
-  const cleanGrade = letterGrade.trim().toUpperCase();
+  // Match exact fixed course in protocol; never silently fall back to unrelated items[0]
+  const protocolItem = enrollment.protocol.items.find((i) => i.courseId === courseId);
 
   const attempt = await db.courseAttempt.create({
     data: {
       enrollmentId,
-      protocolItemId: protocolItem ? protocolItem.id : enrollment.protocol.items[0].id,
+      protocolItemId: protocolItem ? protocolItem.id : null,
       courseId,
       termId,
       letterGrade: cleanGrade,
@@ -238,6 +371,8 @@ export async function recordRetroactiveAttemptAction(
     },
   });
 
+  await computeAndSyncEmptyTermStreak(enrollmentId);
+
   await logAudit({
     actorId: actor.id,
     action: "RECORD_RETROACTIVE_COURSE_ATTEMPT",
@@ -246,6 +381,7 @@ export async function recordRetroactiveAttemptAction(
     after: {
       courseId,
       termId,
+      protocolItemId: attempt.protocolItemId,
       letterGrade: cleanGrade,
       status,
       verifiedBy: actor.id,
@@ -254,5 +390,6 @@ export async function recordRetroactiveAttemptAction(
 
   revalidatePath(`/koordinator/ogrenci/${enrollment.studentId}`);
   revalidatePath("/ogrenci/ilerleme");
+  revalidatePath("/ogrenci/ders-secimi");
   return { success: true };
 }

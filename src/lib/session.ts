@@ -1,18 +1,40 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { signSession, verifySession, SessionUser, UserRole } from "./auth";
+import { db } from "./db";
 
 const AUTH_COOKIE_NAME = "bmu2_session";
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days
 
 /**
- * Get current session user from incoming Next.js cookies
+ * Get current session user from incoming Next.js cookies and verify live DB status/tokenVersion.
  */
 export async function getCurrentUser(): Promise<SessionUser | null> {
   const cookieStore = cookies();
   const token = cookieStore.get(AUTH_COOKIE_NAME)?.value;
   if (!token) return null;
-  return verifySession(token);
+  const session = verifySession(token);
+  if (!session) return null;
+
+  const dbUser = await db.user.findUnique({
+    where: { id: session.id },
+    select: { status: true, lockedUntil: true, tokenVersion: true },
+  });
+
+  if (!dbUser || dbUser.status !== "ACTIVE") {
+    return null;
+  }
+  if (dbUser.lockedUntil && dbUser.lockedUntil > new Date()) {
+    return null;
+  }
+  if (
+    session.tokenVersion !== undefined &&
+    dbUser.tokenVersion !== session.tokenVersion
+  ) {
+    return null;
+  }
+
+  return session;
 }
 
 /**

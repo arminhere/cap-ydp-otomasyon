@@ -126,9 +126,21 @@ export async function changePasswordAction(
 
   const newHash = await hashPassword(parsed.data.newPassword);
 
-  await db.user.update({
+  const updatedUser = await db.user.update({
     where: { id: user.id },
-    data: { passwordHash: newHash },
+    data: {
+      passwordHash: newHash,
+      tokenVersion: { increment: 1 },
+    },
+    include: { student: true },
+  });
+
+  await setSessionCookie({
+    id: updatedUser.id,
+    email: updatedUser.email,
+    role: updatedUser.role as "COORDINATOR" | "STUDENT" | "DEPARTMENT_HEAD",
+    studentId: updatedUser.student?.id,
+    tokenVersion: updatedUser.tokenVersion,
   });
 
   await logAudit({

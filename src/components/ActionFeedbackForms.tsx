@@ -2,9 +2,17 @@
 
 import { useState, useRef } from "react";
 import { useRouter } from "next/navigation";
-import { createStudentAction, importStudentsCsvAction } from "@/actions/studentActions";
+import {
+  createStudentAction,
+  importStudentsCsvAction,
+  updateStudentProfileAction,
+} from "@/actions/studentActions";
 import { uploadDocumentAction } from "@/actions/documentActions";
-import { recordGradeAction, recordTermGanoFormAction } from "@/actions/gradeActions";
+import {
+  recordGradeAction,
+  recordTermGanoFormAction,
+  submitStudentGradeProposalAction,
+} from "@/actions/gradeActions";
 import { cancelApprovedSelectionAction } from "@/actions/courseSelectionActions";
 import {
   AlertCircle,
@@ -27,6 +35,7 @@ interface ProgramOption {
 
 interface ProtocolOption {
   id: string;
+  programId: string;
   name: string;
   version: number;
   totalAkts: number;
@@ -49,9 +58,14 @@ export function CreateStudentForm({
 }) {
   const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
+  const [selectedProgramId, setSelectedProgramId] = useState(programs[0]?.id || "");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [tempPassword, setTempPassword] = useState<string | null>(null);
+
+  const matchingProtocols = protocols.filter(
+    (pr) => !selectedProgramId || pr.programId === selectedProgramId
+  );
 
   const handleSubmit = async (formData: FormData) => {
     setPending(true);
@@ -176,6 +190,8 @@ export function CreateStudentForm({
           <select
             name="programId"
             required
+            value={selectedProgramId}
+            onChange={(e) => setSelectedProgramId(e.target.value)}
             className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-600 outline-none"
           >
             {programs.map((p) => (
@@ -189,9 +205,10 @@ export function CreateStudentForm({
           <select
             name="protocolId"
             required
+            key={selectedProgramId}
             className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-600 outline-none"
           >
-            {protocols.map((pr) => (
+            {matchingProtocols.map((pr) => (
               <option key={pr.id} value={pr.id}>{pr.name} (v{pr.version} - {pr.totalAkts} AKTS)</option>
             ))}
           </select>
@@ -273,13 +290,24 @@ export function CsvImportForm({
 }) {
   const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
+  const [selectedProgramId, setSelectedProgramId] = useState(programs[0]?.id || "");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<{
     importedCount: number;
     skippedCount: number;
     errors: string[];
+    createdCredentials: Array<{
+      name: string;
+      email: string;
+      programStudentNo: string;
+      tempPassword: string;
+    }>;
   } | null>(null);
+
+  const matchingProtocols = protocols.filter(
+    (pr) => !selectedProgramId || pr.programId === selectedProgramId
+  );
 
   const handleSubmit = async (formData: FormData) => {
     setPending(true);
@@ -294,6 +322,7 @@ export function CsvImportForm({
           importedCount: res.importedCount ?? 0,
           skippedCount: res.skippedCount ?? 0,
           errors: res.errors ?? [],
+          createdCredentials: res.createdCredentials ?? [],
         });
         formRef.current?.reset();
         router.refresh();
@@ -315,13 +344,40 @@ export function CsvImportForm({
       )}
 
       {result && (
-        <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs space-y-1.5">
+        <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs space-y-2">
           <div className="flex items-center gap-2 font-semibold">
             <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
             <span>
               Aktarım tamamlandı: {result.importedCount} öğrenci eklendi, {result.skippedCount} satır atlandı.
             </span>
           </div>
+          {result.createdCredentials.length > 0 && (
+            <div className="bg-white p-2.5 rounded border border-emerald-200 overflow-x-auto">
+              <p className="font-semibold text-slate-700 mb-1.5">
+                Oluşturulan Geçici Giriş Şifreleri (yalnızca bir kez gösterilir; öğrencilere güvenli yolla iletiniz):
+              </p>
+              <table className="min-w-full text-left font-mono text-[11px]">
+                <thead className="text-slate-500 border-b border-slate-100">
+                  <tr>
+                    <th className="py-1 pr-3">Öğrenci No</th>
+                    <th className="py-1 pr-3">Ad Soyad</th>
+                    <th className="py-1 pr-3">E-posta</th>
+                    <th className="py-1">Geçici Şifre</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {result.createdCredentials.map((c) => (
+                    <tr key={c.email}>
+                      <td className="py-1 pr-3">{c.programStudentNo}</td>
+                      <td className="py-1 pr-3 font-sans">{c.name}</td>
+                      <td className="py-1 pr-3">{c.email}</td>
+                      <td className="py-1 font-bold text-selcuk-blue select-all">{c.tempPassword}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
           {result.errors.length > 0 && (
             <ul className="list-disc pl-5 text-amber-800 space-y-0.5">
               {result.errors.slice(0, 8).map((errText, idx) => (
@@ -354,6 +410,8 @@ export function CsvImportForm({
           <select
             name="programId"
             required
+            value={selectedProgramId}
+            onChange={(e) => setSelectedProgramId(e.target.value)}
             className="w-full px-2.5 py-2 border border-slate-300 rounded-lg bg-white"
           >
             {programs.map((p) => (
@@ -366,9 +424,10 @@ export function CsvImportForm({
           <select
             name="protocolId"
             required
+            key={selectedProgramId}
             className="w-full px-2.5 py-2 border border-slate-300 rounded-lg bg-white"
           >
-            {protocols.map((pr) => (
+            {matchingProtocols.map((pr) => (
               <option key={pr.id} value={pr.id}>{pr.name} (v{pr.version})</option>
             ))}
           </select>
@@ -400,16 +459,20 @@ export function CsvImportForm({
 
 export function DocumentUploadForm({
   mode,
+  studentId,
   requestId,
   supersedesId,
   documentType,
   label,
+  terms,
 }: {
   mode: "main" | "request" | "version";
+  studentId?: string;
   requestId?: string;
   supersedesId?: string;
   documentType?: string;
   label?: string;
+  terms?: TermOption[];
 }) {
   const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
@@ -463,6 +526,7 @@ export function DocumentUploadForm({
           action={handleSubmit}
           className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 p-3 bg-amber-50/50 rounded-lg border border-amber-200/80"
         >
+          {studentId && <input type="hidden" name="studentId" value={studentId} />}
           {requestId && <input type="hidden" name="requestId" value={requestId} />}
           {documentType && <input type="hidden" name="documentType" value={documentType} />}
           {label && <input type="hidden" name="label" value={label} />}
@@ -495,6 +559,7 @@ export function DocumentUploadForm({
           action={handleSubmit}
           className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 p-2.5 bg-slate-50 rounded-lg border border-slate-200"
         >
+          {studentId && <input type="hidden" name="studentId" value={studentId} />}
           {supersedesId && <input type="hidden" name="supersedesId" value={supersedesId} />}
           {documentType && <input type="hidden" name="documentType" value={documentType} />}
           {label && <input type="hidden" name="label" value={label} />}
@@ -526,6 +591,7 @@ export function DocumentUploadForm({
         action={handleSubmit}
         className="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm"
       >
+        {studentId && <input type="hidden" name="studentId" value={studentId} />}
         <div>
           <label className="block text-xs font-semibold text-slate-600 mb-1">Belge Türü</label>
           <select
@@ -534,10 +600,13 @@ export function DocumentUploadForm({
             className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-600"
           >
             <option value="TRANSCRIPT">ÇAP / YDP Transkripti (Not Belgesi)</option>
-            <option value="COURSE_FORM_SIGNED">İmzalı FORM01 Ders Kayıt Formu</option>
+            <option value="COURSE_FORM_SIGNED">İmzalı Ders Kayıt Formu (FORM01)</option>
+            <option value="PROTOCOL_SIGNED">İmzalı Kabul ve Ders Protokol Formu</option>
+            <option value="EXEMPTION_FORM">Özel Şartlı Ders Muafiyeti Formu</option>
             <option value="STUDENT_CERTIFICATE">Öğrenci Belgesi (e-Devlet)</option>
             <option value="MAIN_GANO_DOCUMENT">Ana Dal GANO Belgesi</option>
             <option value="PETITION">Dilekçe</option>
+            {studentId && <option value="FREEZE_DECISION">Kayıt Dondurma / Yönetim Kurulu Kararı</option>}
             <option value="OTHER">Diğer Resmi Belge</option>
           </select>
         </div>
@@ -548,7 +617,7 @@ export function DocumentUploadForm({
             type="text"
             name="label"
             required
-            placeholder="Örn: 2026-2027 Güz İmzalı Ders Kayıt Formu"
+            placeholder="Örn: 2026-2027 Güz Resmi Transkript / İmzalı Form"
             className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-600"
           />
         </div>
@@ -566,14 +635,36 @@ export function DocumentUploadForm({
           />
         </div>
 
-        <div className="md:col-span-3 flex justify-end">
+        {terms && terms.length > 0 && (
+          <div>
+            <label className="block text-xs font-semibold text-slate-600 mb-1">
+              İlgili Akademik Dönem (Transkriptler İçin)
+            </label>
+            <select
+              name="termId"
+              className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-600 bg-white"
+            >
+              {terms.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.academicYear} {t.semester === "GUZ" ? "Güz" : "Bahar"}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
+        <div className={`${terms && terms.length > 0 ? "md:col-span-2" : "md:col-span-3"} flex items-end justify-end`}>
           <button
             type="submit"
             disabled={pending}
             className="inline-flex items-center gap-2 px-5 py-2.5 bg-blue-700 hover:bg-blue-800 disabled:opacity-50 text-white rounded-lg font-semibold text-sm transition shadow-sm"
           >
             {pending && <Loader2 className="w-4 h-4 animate-spin" />}
-            {pending ? "Yükleniyor..." : "Belgeyi Sisteme Yükle ve Onaya Gönder"}
+            {pending
+              ? "Yükleniyor..."
+              : studentId
+              ? "Belgeyi Öğrenci Kartına Yükle"
+              : "Belgeyi Sisteme Yükle ve Onaya Gönder"}
           </button>
         </div>
       </form>
@@ -821,5 +912,153 @@ export function CancelApprovedSelectionForm({ requestId }: { requestId: string }
       {error && <p className="text-[11px] text-red-700 font-medium">{error}</p>}
       {success && <p className="text-[11px] text-emerald-700 font-medium">{success}</p>}
     </div>
+  );
+}
+
+export function StudentGradeProposalForm({
+  attemptId,
+  defaultGrade,
+}: {
+  attemptId: string;
+  defaultGrade?: string | null;
+}) {
+  const router = useRouter();
+  const [grade, setGrade] = useState(defaultGrade || "AA");
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPending(true);
+    setError(null);
+    setSuccess(null);
+    try {
+      const res = await submitStudentGradeProposalAction(attemptId, grade);
+      if (res?.error) {
+        setError(res.error);
+      } else if (res?.success) {
+        setSuccess("Not beyanınız koordinatör onayına iletildi.");
+        router.refresh();
+      }
+    } catch {
+      setError("Not beyanı gönderilirken hata oluştu.");
+    } finally {
+      setPending(false);
+    }
+  };
+
+  return (
+    <div className="space-y-1">
+      <form onSubmit={handleSubmit} className="flex items-center gap-1.5">
+        <select
+          value={grade}
+          onChange={(e) => setGrade(e.target.value)}
+          className="px-1.5 py-1 border border-slate-300 rounded text-[11px] bg-white"
+        >
+          {["AA", "BA", "BB", "CB", "CC", "DC", "DD", "FD", "FF"].map((g) => (
+            <option key={g} value={g}>
+              {g}
+            </option>
+          ))}
+        </select>
+        <button
+          type="submit"
+          disabled={pending}
+          className="px-2 py-1 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white rounded text-[11px] font-semibold"
+        >
+          {pending ? "..." : defaultGrade ? "Güncelle" : "Not Beyan Et"}
+        </button>
+      </form>
+      {error && <p className="text-[10px] text-red-700">{error}</p>}
+      {success && <p className="text-[10px] text-emerald-700">{success}</p>}
+    </div>
+  );
+}
+
+export function StudentProfileForm({
+  defaultPhone,
+  defaultSecondaryEmail,
+}: {
+  defaultPhone?: string | null;
+  defaultSecondaryEmail?: string | null;
+}) {
+  const router = useRouter();
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState(false);
+
+  const handleSubmit = async (formData: FormData) => {
+    setPending(true);
+    setError(null);
+    setSuccess(false);
+    try {
+      const res = await updateStudentProfileAction(null, formData);
+      if (res?.error) {
+        setError(res.error);
+      } else if (res?.success) {
+        setSuccess(true);
+        router.refresh();
+      }
+    } catch {
+      setError("Profil güncellenirken bir hata oluştu.");
+    } finally {
+      setPending(false);
+    }
+  };
+
+  return (
+    <form action={handleSubmit} className="space-y-4 text-sm">
+      {error && (
+        <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
+      {success && (
+        <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4 shrink-0" />
+          <span>İletişim bilgileriniz başarıyla güncellendi.</span>
+        </div>
+      )}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <label className="block text-xs font-semibold text-slate-600 mb-1">
+            Telefon Numarası
+          </label>
+          <input
+            type="text"
+            name="phone"
+            required
+            defaultValue={defaultPhone || ""}
+            placeholder="+90 5XX XXX XX XX"
+            className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-600"
+          />
+        </div>
+        <div>
+          <label className="block text-xs font-semibold text-slate-600 mb-1">
+            İkinci E-posta Adresi
+          </label>
+          <input
+            type="email"
+            name="secondaryEmail"
+            required
+            defaultValue={defaultSecondaryEmail || ""}
+            placeholder="ornek@gmail.com"
+            className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-600"
+          />
+        </div>
+      </div>
+      <div className="flex justify-end">
+        <button
+          type="submit"
+          disabled={pending}
+          className="inline-flex items-center gap-2 px-5 py-2 bg-blue-700 hover:bg-blue-800 disabled:opacity-50 text-white rounded-lg text-sm font-semibold transition shadow-sm"
+        >
+          {pending && <Loader2 className="w-4 h-4 animate-spin" />}
+          {pending ? "Kaydediliyor..." : "İletişim Bilgilerini Kaydet"}
+        </button>
+      </div>
+    </form>
   );
 }

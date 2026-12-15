@@ -16,6 +16,7 @@ model User {
   status           String       @default("INVITED") // INVITED | ACTIVE | LOCKED | DISABLED
   failedLoginCount Int          @default(0)
   lockedUntil      DateTime?
+  tokenVersion     Int          @default(0)
   lastLoginAt      DateTime?
   createdAt        DateTime     @default(now())
   updatedAt        DateTime     @updatedAt
@@ -162,6 +163,7 @@ model AcademicTerm {
   courseAttempts    CourseAttempt[]
   termStatuses      TermAcademicStatus[]
   ruleEvaluations   RuleEvaluationSnapshot[]
+  documents         Document[]
 
   @@unique([academicYear, semester])
 }
@@ -178,6 +180,8 @@ model ProgramEnrollment {
   statusReason      String?
   emptyTermStreak   Int                      @default(0)
   mainGanoBreaches  Int                      @default(0)
+  startedAt         DateTime                 @default(now())
+  anaDalGraduated   Boolean                  @default(false)
   createdAt         DateTime                 @default(now())
   updatedAt         DateTime                 @updatedAt
 
@@ -197,7 +201,7 @@ model CourseSelectionRequest {
   enrollment       ProgramEnrollment     @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
   termId           String
   term             AcademicTerm          @relation(fields: [termId], references: [id])
-  status           String                @default("DRAFT") // DRAFT | SUBMITTED | APPROVED | REJECTED
+  status           String                @default("DRAFT") // DRAFT | SUBMITTED | APPROVED | REJECTED | CANCELLED
   totalAkts        Int                   @default(0)
   submittedAt      DateTime?
   decidedBy        String?
@@ -210,38 +214,40 @@ model CourseSelectionRequest {
 
   items            CourseSelectionItem[]
 
-  @@unique([enrollmentId, termId])
+  @@index([enrollmentId, termId])
 }
 
 model CourseSelectionItem {
   id             String                 @id @default(cuid())
   requestId      String
   request        CourseSelectionRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
-  protocolItemId String
-  protocolItem   ProtocolItem           @relation(fields: [protocolItemId], references: [id])
+  protocolItemId String?
+  protocolItem   ProtocolItem?          @relation(fields: [protocolItemId], references: [id])
   courseId       String
   course         Course                 @relation(fields: [courseId], references: [id])
 
-  @@unique([requestId, protocolItemId])
+  @@index([requestId, courseId])
 }
 
 model CourseAttempt {
-  id                 String            @id @default(cuid())
-  enrollmentId       String
-  enrollment         ProgramEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
-  protocolItemId     String
-  protocolItem       ProtocolItem      @relation(fields: [protocolItemId], references: [id])
-  courseId           String
-  course             Course            @relation(fields: [courseId], references: [id])
-  termId             String
-  term               AcademicTerm      @relation(fields: [termId], references: [id])
-  status             String            @default("ENROLLED") // ENROLLED | PASSED | FAILED | EXEMPT | WITHDRAWN
-  letterGrade        String?           // "AA", "BA", "FF" vb.
-  numericGrade       Float?
-  evidenceDocumentId String?
-  verifiedBy         String?
-  verifiedAt         DateTime?
-  createdAt          DateTime          @default(now())
+  id                  String            @id @default(cuid())
+  enrollmentId        String
+  enrollment          ProgramEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  protocolItemId      String?
+  protocolItem        ProtocolItem?     @relation(fields: [protocolItemId], references: [id])
+  courseId            String
+  course              Course            @relation(fields: [courseId], references: [id])
+  termId              String
+  term                AcademicTerm      @relation(fields: [termId], references: [id])
+  status              String            @default("ENROLLED") // ENROLLED | PASSED | FAILED | EXEMPT | WITHDRAWN
+  letterGrade         String?           // "AA", "BA", "FF" vb.
+  proposedLetterGrade String?
+  proposedAt          DateTime?
+  numericGrade        Float?
+  evidenceDocumentId  String?
+  verifiedBy          String?
+  verifiedAt          DateTime?
+  createdAt           DateTime          @default(now())
 
   @@index([enrollmentId, courseId])
   @@index([enrollmentId, termId])
@@ -271,6 +277,7 @@ model Document {
   enrollmentId   String?
   enrollment     ProgramEnrollment? @relation(fields: [enrollmentId], references: [id])
   termId         String?
+  term           AcademicTerm?      @relation(fields: [termId], references: [id])
   documentType   String             // TRANSCRIPT | STUDENT_CERTIFICATE | MAIN_GANO_DOCUMENT | PETITION | PROTOCOL_SIGNED | COURSE_FORM_SIGNED | EXEMPTION_FORM | FREEZE_DECISION | OTHER
   label          String
   originalName   String

@@ -3,16 +3,7 @@ import { CheckSquare, FileText, Check, X, Download, CheckCircle2, Lock } from "l
 import { approveCourseSelectionAction, rejectCourseSelectionAction } from "@/actions/courseSelectionActions";
 import { reviewDocumentAction } from "@/actions/documentActions";
 import { CancelApprovedSelectionForm } from "@/components/ActionFeedbackForms";
-
-const DOC_TYPE_LABELS: Record<string, string> = {
-  TRANSCRIPT: "ÇAP / YDP Transkripti",
-  COURSE_FORM_SIGNED: "İmzalı FORM01",
-  STUDENT_CERTIFICATE: "Öğrenci Belgesi",
-  MAIN_GANO_DOCUMENT: "Ana Dal GANO Belgesi",
-  PETITION: "Dilekçe",
-  EXEMPTION_FORM: "Muafiyet Formu",
-  OTHER: "Diğer Resmi Belge",
-};
+import { DOC_TYPE_LABELS } from "@/lib/labels";
 
 export default async function CoordinatorApprovalsPage() {
   const pendingRequests = await db.courseSelectionRequest.findMany({
@@ -119,15 +110,17 @@ export default async function CoordinatorApprovalsPage() {
                   <form
                     action={async (formData) => {
                       "use server";
-                      const note = formData.get("note") as string;
-                      await rejectCourseSelectionAction(req.id, note || "Ders seçimi uygun görülmedi.");
+                      const note = (formData.get("note") as string) || "";
+                      await rejectCourseSelectionAction(req.id, note);
                     }}
                     className="flex items-center gap-1"
                   >
                     <input
                       type="text"
                       name="note"
-                      placeholder="Ret gerekçesi..."
+                      required
+                      minLength={3}
+                      placeholder="Ret gerekçesi (zorunlu)..."
                       className="px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs outline-none focus:ring-1 focus:ring-red-500"
                     />
                     <button
@@ -195,15 +188,17 @@ export default async function CoordinatorApprovalsPage() {
                   <form
                     action={async (formData) => {
                       "use server";
-                      const note = formData.get("note") as string;
-                      await reviewDocumentAction(doc.id, "REJECTED", note || "Eksik/geçersiz belge.");
+                      const note = (formData.get("note") as string) || "";
+                      await reviewDocumentAction(doc.id, "REJECTED", note);
                     }}
                     className="flex items-center gap-1"
                   >
                     <input
                       type="text"
                       name="note"
-                      placeholder="Gerekçe..."
+                      required
+                      minLength={3}
+                      placeholder="Gerekçe (zorunlu)..."
                       className="px-2 py-1.5 border border-slate-300 rounded-lg text-xs outline-none"
                     />
                     <button

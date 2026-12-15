@@ -46,6 +46,7 @@ latest update from prof.txt
 
 # Agent persistent memory & local presentation materials
 brain/
+audit/
 presentation/
 AGENTS.md
 CLAUDE.md

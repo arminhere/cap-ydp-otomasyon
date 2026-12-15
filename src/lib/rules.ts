@@ -27,11 +27,17 @@ const DEFAULT_RULES_DETAILED: DetailedRuleMap = {
   MAX_EMPTY_TERMS_DISMISSAL: { value: 2, version: 1, sourceArticle: "ÇAP m.9(d)" },
   GANO_WARNING_MARGIN: { value: 0.15, version: 1, sourceArticle: "ÇAP m.9(e)" },
   CAP_REQUIRED_AKTS: { value: 135, version: 1, sourceArticle: "ÇAP Protokol" },
+  CAP_MIN_ENTRY_SEMESTER: { value: 3, version: 1, sourceArticle: "ÇAP m.5(1)(f)" },
+  CAP_MAX_ENTRY_SEMESTER: { value: 5, version: 1, sourceArticle: "ÇAP m.5(1)(f)" },
+  CAP_MAX_DURATION_YEARS: { value: 7, version: 1, sourceArticle: "2547 m.44(c) / ÇAP m.8(1)(d)" },
   YANDAL_MIN_ENTRY_GANO: { value: 2.50, version: 1, sourceArticle: "YDP m.5(1)(d)" },
+  YANDAL_MIN_ENTRY_SEMESTER: { value: 3, version: 1, sourceArticle: "YDP m.5(1)(ç)" },
+  YANDAL_MAX_ENTRY_SEMESTER: { value: 6, version: 1, sourceArticle: "YDP m.5(1)(ç)" },
   YANDAL_MAIN_GANO_DISMISSAL: { value: 2.30, version: 1, sourceArticle: "YDP m.7(5)" },
   YANDAL_PROGRAM_GANO_DISMISSAL: { value: 2.00, version: 1, sourceArticle: "YDP m.7(6)" },
   YANDAL_REQUIRED_AKTS: { value: 30, version: 1, sourceArticle: "YDP m.5(1)(g)" },
   YANDAL_MIN_COURSES: { value: 6, version: 1, sourceArticle: "YDP m.5(1)(g)" },
+  YANDAL_MAX_EXTRA_TERMS: { value: 2, version: 1, sourceArticle: "YDP m.7(9)" },
 };
 
 /**
@@ -84,6 +90,10 @@ export async function getProgramRules(
   return map;
 }
 
+function isValidGano(val: number | null | undefined): val is number {
+  return typeof val === "number" && Number.isFinite(val) && val >= 0 && val <= 4;
+}
+
 /**
  * Pure evaluation function for student academic status and alert levels
  * based strictly on official Selçuk University Senate By-laws.
@@ -93,11 +103,16 @@ export function evaluateStudentRules(
     status: string;
     emptyTermStreak?: number;
     mainGanoBreaches?: number;
+    startedAt?: Date | string | null;
     program: { type: string };
+    student?: {
+      admissionGano?: number | null;
+      admissionSemester?: number | null;
+    } | null;
     termStatuses: Array<{
       mainGano?: number | null;
       programGano?: number | null;
-      term?: { academicYear: string; semester: string } | null;
+      term?: { academicYear: string; semester: string; startDate?: Date | string | null } | null;
     }>;
   },
   rules: RuleMap
@@ -124,6 +139,53 @@ export function evaluateStudentRules(
   }
 
   const isCap = enrollment.program.type === "CAP";
+
+  // Advisory check on admission eligibility thresholds (m.5(d)/(f) for ÇAP, m.5(1)(ç)/(d) for YDP)
+  if (enrollment.student) {
+    const admGano = enrollment.student.admissionGano;
+    const admSem = enrollment.student.admissionSemester;
+    const minEntryGano = isCap
+      ? (rules["MIN_ENTRY_GANO"] ?? 2.75)
+      : (rules["YANDAL_MIN_ENTRY_GANO"] ?? 2.50);
+    const minSem = isCap
+      ? (rules["CAP_MIN_ENTRY_SEMESTER"] ?? 3)
+      : (rules["YANDAL_MIN_ENTRY_SEMESTER"] ?? 3);
+    const maxSem = isCap
+      ? (rules["CAP_MAX_ENTRY_SEMESTER"] ?? 5)
+      : (rules["YANDAL_MAX_ENTRY_SEMESTER"] ?? 6);
+
+    if (isValidGano(admGano) && admGano < minEntryGano) {
+      alerts.push({
+        level: "Sarı",
+        text: `Kabul GANO (${admGano.toFixed(2)}) yönerge başvuru barajının (${minEntryGano.toFixed(2)}) altındadır (Koordinatör kontrolü önerilir).`,
+        sourceArticle: isCap ? "ÇAP m.5(d)" : "YDP m.5(1)(d)",
+      });
+    }
+    if (typeof admSem === "number" && (admSem < minSem || admSem > maxSem)) {
+      alerts.push({
+        level: "Sarı",
+        text: `Kabul yarıyılı (${admSem}. yarıyıl) standart başvuru aralığı (${minSem}–${maxSem}. yarıyıl) dışındadır.`,
+        sourceArticle: isCap ? "ÇAP m.5(1)(f)" : "YDP m.5(1)(ç)",
+      });
+    }
+  }
+
+  // Max duration check for ÇAP (Law 2547 Art. 44(c), default 7 years)
+  if (isCap && enrollment.startedAt) {
+    const maxYears = rules["CAP_MAX_DURATION_YEARS"] ?? 7;
+    const startMs = new Date(enrollment.startedAt).getTime();
+    if (!Number.isNaN(startMs)) {
+      const elapsedYears = (Date.now() - startMs) / (1000 * 60 * 60 * 24 * 365.25);
+      if (elapsedYears > maxYears) {
+        alerts.push({
+          level: "Kırmızı",
+          text: `Azami öğrenim süresi (${maxYears} yıl) aşılmıştır. İlişik kesme değerlendirmesi gerekir.`,
+          sourceArticle: "2547 m.44(c) / ÇAP m.8(1)(d)",
+        });
+      }
+    }
+  }
+
   const streak = enrollment.emptyTermStreak || 0;
   const maxEmptyTerms = rules["MAX_EMPTY_TERMS_DISMISSAL"] ?? 2;
 
@@ -143,8 +205,16 @@ export function evaluateStudentRules(
     });
   }
 
+  // Chronologically sort termStatuses if startDate is available (newest first)
+  const orderedStatuses = [...(enrollment.termStatuses || [])].sort((a, b) => {
+    const aTime = a.term?.startDate ? new Date(a.term.startDate).getTime() : 0;
+    const bTime = b.term?.startDate ? new Date(b.term.startDate).getTime() : 0;
+    if (aTime !== bTime) return bTime - aTime;
+    return 0;
+  });
+
   // GPA Evaluations using coordinator-verified academic term records
-  const latestStatus = enrollment.termStatuses?.[0];
+  const latestStatus = orderedStatuses[0];
   if (latestStatus) {
     const mainGano = latestStatus.mainGano;
     const programGano = latestStatus.programGano;
@@ -155,20 +225,26 @@ export function evaluateStudentRules(
       const warningMargin = rules["GANO_WARNING_MARGIN"] ?? 0.15;
       const priorBreaches = enrollment.mainGanoBreaches || 0;
 
-      if (mainGano !== null && mainGano !== undefined) {
-        if (mainGano < warningThreshold && priorBreaches === 0) {
-          alerts.push({
-            level: "Sarı",
-            text: `Ana dal GANO ${warningThreshold.toFixed(2)} altına düştü (${mainGano.toFixed(2)}). Bir defalık uyarı hakkı.`,
-            sourceArticle: "ÇAP m.9(e)",
-          });
-        } else if (priorBreaches > 0 && mainGano < dismissalThreshold) {
+      if (isValidGano(mainGano)) {
+        if (priorBreaches > 0 && mainGano < dismissalThreshold) {
           alerts.push({
             level: "Kırmızı",
             text: `Ana dal GANO ikinci kez ${dismissalThreshold.toFixed(2)} barajının altında kaldı (${mainGano.toFixed(2)}). Kayıt silme koşulu oluştu.`,
             sourceArticle: "ÇAP m.9(e)",
           });
-        } else if (mainGano >= warningThreshold && mainGano < warningThreshold + warningMargin) {
+        } else if (mainGano < warningThreshold) {
+          alerts.push({
+            level: "Sarı",
+            text: `Ana dal GANO ${warningThreshold.toFixed(2)} altına düştü (${mainGano.toFixed(2)}). Bir defalık uyarı hakkı.`,
+            sourceArticle: "ÇAP m.9(e)",
+          });
+        } else if (mainGano < dismissalThreshold) {
+          alerts.push({
+            level: "Sarı",
+            text: `Ana dal GANO ${dismissalThreshold.toFixed(2)} devam/mezuniyet barajının altında (${mainGano.toFixed(2)}). Tekrarı halinde kayıt silme koşulu oluşur.`,
+            sourceArticle: "ÇAP m.8(c) / m.9(e)",
+          });
+        } else if (mainGano < warningThreshold + warningMargin) {
           alerts.push({
             level: "Sarı",
             text: `Ana dal GANO uyarı eşiğine yakın (${mainGano.toFixed(2)} / ${warningThreshold.toFixed(2)}).`,
@@ -181,7 +257,7 @@ export function evaluateStudentRules(
       const ydpMainDismissal = rules["YANDAL_MAIN_GANO_DISMISSAL"] ?? 2.30;
       const ydpProgDismissal = rules["YANDAL_PROGRAM_GANO_DISMISSAL"] ?? 2.00;
 
-      if (mainGano !== null && mainGano !== undefined && mainGano < ydpMainDismissal) {
+      if (isValidGano(mainGano) && mainGano < ydpMainDismissal) {
         alerts.push({
           level: "Kırmızı",
           text: `Ana dal GANO ${ydpMainDismissal.toFixed(2)} altına düştü (${mainGano.toFixed(2)}). Yan Dal ilişiği kesilme koşulu oluştu.`,
@@ -189,11 +265,10 @@ export function evaluateStudentRules(
         });
       }
 
-      if (programGano !== null && programGano !== undefined && programGano < ydpProgDismissal) {
-        const prevStatus = enrollment.termStatuses?.[1];
+      if (isValidGano(programGano) && programGano < ydpProgDismissal) {
+        const prevStatus = orderedStatuses[1];
         if (
-          prevStatus?.programGano !== null &&
-          prevStatus?.programGano !== undefined &&
+          isValidGano(prevStatus?.programGano) &&
           prevStatus.programGano < ydpProgDismissal
         ) {
           alerts.push({
@@ -216,6 +291,61 @@ export function evaluateStudentRules(
 }
 
 /**
+ * Computes consecutive empty semesters (without approved course selections or non-withdrawn attempts)
+ * and persists emptyTermStreak on ProgramEnrollment.
+ */
+export async function computeAndSyncEmptyTermStreak(enrollmentId: string): Promise<number> {
+  const enrollment = await db.programEnrollment.findUnique({
+    where: { id: enrollmentId },
+    include: {
+      attempts: {
+        where: { status: { not: "WITHDRAWN" } },
+        select: { termId: true },
+      },
+      selectionRequests: {
+        where: { status: "APPROVED" },
+        select: { termId: true },
+      },
+      termStatuses: {
+        include: { term: { select: { startDate: true } } },
+      },
+    },
+  });
+
+  if (!enrollment) return 0;
+  if (enrollment.status === "FROZEN" || enrollment.status === "COMPLETED") {
+    return enrollment.emptyTermStreak;
+  }
+
+  const activeTerms = await db.academicTerm.findMany({
+    where: { startDate: { lte: new Date() } },
+    orderBy: { startDate: "desc" },
+  });
+
+  if (activeTerms.length === 0) return 0;
+
+  const enrolledTermIds = new Set<string>([
+    ...enrollment.attempts.map((a) => a.termId),
+    ...enrollment.selectionRequests.map((r) => r.termId),
+  ]);
+
+  let streak = 0;
+  for (const term of activeTerms) {
+    if (enrolledTermIds.has(term.id)) {
+      break;
+    }
+    streak++;
+  }
+
+  await db.programEnrollment.update({
+    where: { id: enrollmentId },
+    data: { emptyTermStreak: streak },
+  });
+
+  return streak;
+}
+
+/**
  * Persists an immutable point-in-time snapshot of a student's rule evaluation,
  * freezing the exact numeric thresholds, versions, and regulation articles active at the time.
  */
@@ -228,8 +358,11 @@ export async function createRuleEvaluationSnapshot(
     where: { id: enrollmentId },
     include: {
       program: true,
+      student: {
+        select: { admissionGano: true, admissionSemester: true },
+      },
       termStatuses: {
-        orderBy: { createdAt: "desc" },
+        orderBy: { term: { startDate: "desc" } },
         include: { term: true },
       },
     },

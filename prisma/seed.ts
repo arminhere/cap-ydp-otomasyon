@@ -114,6 +114,27 @@ async function main() {
       description: "ÇAP mezuniyeti için asgari toplam AKTS yükü",
       sourceArticle: "ÇAP Protokol",
     },
+    {
+      programId: capProgram.id,
+      ruleKey: "CAP_MIN_ENTRY_SEMESTER",
+      value: 3,
+      description: "ÇAP başvurusu yapılabilecek en erken lisans yarıyılı",
+      sourceArticle: "ÇAP m.5(1)(f)",
+    },
+    {
+      programId: capProgram.id,
+      ruleKey: "CAP_MAX_ENTRY_SEMESTER",
+      value: 5,
+      description: "ÇAP başvurusu yapılabilecek en geç lisans yarıyılı (4 yıllık)",
+      sourceArticle: "ÇAP m.5(1)(f)",
+    },
+    {
+      programId: capProgram.id,
+      ruleKey: "CAP_MAX_DURATION_YEARS",
+      value: 7,
+      description: "ÇAP azami öğrenim süresi (yıl)",
+      sourceArticle: "2547 m.44(c) / ÇAP m.8(1)(d)",
+    },
     // YDP Rules
     {
       programId: yandalProgram.id,
@@ -121,6 +142,20 @@ async function main() {
       value: 2.50,
       description: "Yan Dal başvurusu için asgari ana dal GANO şartı",
       sourceArticle: "YDP m.5(1)(d)",
+    },
+    {
+      programId: yandalProgram.id,
+      ruleKey: "YANDAL_MIN_ENTRY_SEMESTER",
+      value: 3,
+      description: "Yan Dal başvurusu yapılabilecek en erken lisans yarıyılı",
+      sourceArticle: "YDP m.5(1)(ç)",
+    },
+    {
+      programId: yandalProgram.id,
+      ruleKey: "YANDAL_MAX_ENTRY_SEMESTER",
+      value: 6,
+      description: "Yan Dal başvurusu yapılabilecek en geç lisans yarıyılı",
+      sourceArticle: "YDP m.5(1)(ç)",
     },
     {
       programId: yandalProgram.id,
@@ -156,6 +191,13 @@ async function main() {
       value: 6,
       description: "Yan Dal sertifikası için asgari ders sayısı",
       sourceArticle: "YDP m.5(1)(g)",
+    },
+    {
+      programId: yandalProgram.id,
+      ruleKey: "YANDAL_MAX_EXTRA_TERMS",
+      value: 2,
+      description: "Ana dal mezuniyeti sonrası Yan Dal tamamlama azami ek yarıyıl sayısı",
+      sourceArticle: "YDP m.7(9)",
     },
   ];
 
@@ -301,6 +343,64 @@ async function main() {
     console.log("EEM -> BM Protocol created with 28 items (135 AKTS).");
   }
 
+  // 7b. Create EEM -> BM Yan Dal (YDP) Protocol Pool (64 AKTS >= 60 AKTS pool per YDP m.5(1)(g))
+  const ydpProtocol = await prisma.protocol.upsert({
+    where: {
+      programId_homeDepartmentId_version: {
+        programId: yandalProgram.id,
+        homeDepartmentId: homeDept.id,
+        version: 1,
+      },
+    },
+    update: { isPublished: true, totalAkts: 64 },
+    create: {
+      programId: yandalProgram.id,
+      homeDepartmentId: homeDept.id,
+      name: "Elektrik-Elektronik Mühendisliği -> Bilgisayar Mühendisliği Yan Dal Ders Havuzu (En az 30 AKTS & 6 Ders)",
+      validFromYear: 2024,
+      version: 1,
+      totalAkts: 64,
+      isPublished: true,
+      publishedAt: new Date(),
+    },
+  });
+
+  const existingYdpItemsCount = await prisma.protocolItem.count({ where: { protocolId: ydpProtocol.id } });
+  const ydpItemsData = [
+    { code: "3301156", sem: 3, akts: 4 },
+    { code: "3301351", sem: 3, akts: 4 },
+    { code: "3301352", sem: 3, akts: 4 },
+    { code: "3301354", sem: 3, akts: 4 },
+    { code: "3301452", sem: 4, akts: 4 },
+    { code: "3301454", sem: 4, akts: 5 },
+    { code: "3301455", sem: 4, akts: 4 },
+    { code: "3301456", sem: 4, akts: 4 },
+    { code: "3301552", sem: 5, akts: 5 },
+    { code: "3301651", sem: 6, akts: 4 },
+    { code: "3301652", sem: 6, akts: 4 },
+    { code: "3301653", sem: 6, akts: 4 },
+    { code: "3301654", sem: 6, akts: 6 },
+    { code: "3301752", sem: 7, akts: 4 },
+    { code: "3301753", sem: 7, akts: 4 },
+  ];
+
+  if (existingYdpItemsCount === 0) {
+    let sortIndex = 1;
+    for (const item of ydpItemsData) {
+      await prisma.protocolItem.create({
+        data: {
+          protocolId: ydpProtocol.id,
+          itemType: "COURSE",
+          courseId: dbCourses[item.code]?.id,
+          akts: item.akts,
+          recommendedSemester: item.sem,
+          sortOrder: sortIndex++,
+        },
+      });
+    }
+    console.log("EEM -> BM YDP Protocol pool created with 15 courses (64 AKTS).");
+  }
+
   // 8. Create Academic Term (2026-2027 Güz)
   const currentTerm = await prisma.academicTerm.upsert({
     where: {
@@ -313,14 +413,14 @@ async function main() {
       isCurrent: true,
       startDate: new Date("2026-09-15"),
       selectionOpenAt: new Date("2026-09-15"),
-      selectionCloseAt: new Date("2026-10-31"),
+      selectionCloseAt: new Date("2026-12-31"),
     },
     create: {
       academicYear: "2026-2027",
       semester: "GUZ",
       startDate: new Date("2026-09-15"),
       selectionOpenAt: new Date("2026-09-15"),
-      selectionCloseAt: new Date("2026-10-31"),
+      selectionCloseAt: new Date("2026-12-31"),
       isCurrent: true,
     },
   });

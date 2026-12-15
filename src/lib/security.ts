@@ -13,11 +13,22 @@ const ALLOWED_EXTENSION_BY_MIME: Record<string, RegExp> = {
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document": /\.docx$/i,
 };
 
-const PDF_ACTIVE_MARKERS = ["/JavaScript", "/JS ", "/JS\n", "/JS\r", "/Launch", "<script"];
+const PDF_ACTIVE_PATTERN =
+  /\/(JavaScript|JS|Launch|OpenAction|AA|SubmitForm)\b|\/JS\s*\(|<script/i;
+
+const COMMON_WEAK_PASSWORDS = new Set([
+  "password123!",
+  "1234567890a!",
+  "qwerty12345!",
+  "selcuk12345!",
+  "admin123456!",
+  "password1234!",
+  "p@ssword1234",
+]);
 
 /**
  * Enforces strong password policy:
- * length >= 10, uppercase, lowercase, digit, and special character.
+ * length >= 10, uppercase, lowercase, digit, special character, and not a common pattern.
  */
 export function validatePasswordStrength(password: string): {
   valid: boolean;
@@ -27,6 +38,12 @@ export function validatePasswordStrength(password: string): {
     return {
       valid: false,
       error: "Şifre en az 10 karakter uzunluğunda olmalıdır.",
+    };
+  }
+  if (COMMON_WEAK_PASSWORDS.has(password.toLowerCase())) {
+    return {
+      valid: false,
+      error: "Çok yaygın veya tahmin edilebilir bir şifre kullanılamaz.",
     };
   }
   if (!/[A-Z]/.test(password)) {
@@ -157,13 +174,11 @@ export function validateUploadedFile(
       };
     }
     const contentLatin1 = buffer.toString("latin1");
-    for (const marker of PDF_ACTIVE_MARKERS) {
-      if (contentLatin1.includes(marker)) {
-        return {
-          valid: false,
-          error: "Güvenlik taraması: PDF içinde etkin betik veya çalıştırılabilir içerik tespit edildi.",
-        };
-      }
+    if (PDF_ACTIVE_PATTERN.test(contentLatin1)) {
+      return {
+        valid: false,
+        error: "Güvenlik taraması: PDF içinde etkin betik veya çalıştırılabilir içerik tespit edildi.",
+      };
     }
     return { valid: true };
   }

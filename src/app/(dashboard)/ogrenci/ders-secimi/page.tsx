@@ -18,7 +18,7 @@ export default async function StudentCourseSelectionPage() {
             },
           },
           attempts: {
-            where: { status: "PASSED" },
+            where: { status: { in: ["PASSED", "EXEMPT"] } },
           },
           courseOverrides: {
             include: { course: true },
@@ -113,20 +113,21 @@ export default async function StudentCourseSelectionPage() {
     },
   });
 
-  const currentRequest = await db.courseSelectionRequest.findUnique({
+  const currentRequest = await db.courseSelectionRequest.findFirst({
     where: {
-      enrollmentId_termId: {
-        enrollmentId: enrollment.id,
-        termId: activeTerm.id,
-      },
+      enrollmentId: enrollment.id,
+      termId: activeTerm.id,
     },
+    orderBy: { createdAt: "desc" },
     include: {
       items: true,
     },
   });
 
   const initialSelectedIds = currentRequest
-    ? currentRequest.items.map((i) => i.protocolItemId)
+    ? currentRequest.items.map((i) =>
+        i.protocolItemId ? i.protocolItemId : `override-${i.courseId}`
+      )
     : [];
 
   const electiveSlotIdSet = new Set(
@@ -135,10 +136,24 @@ export default async function StudentCourseSelectionPage() {
   const initialElectiveCourseMap: Record<string, string> = {};
   if (currentRequest) {
     for (const reqItem of currentRequest.items) {
-      if (electiveSlotIdSet.has(reqItem.protocolItemId)) {
+      if (reqItem.protocolItemId && electiveSlotIdSet.has(reqItem.protocolItemId)) {
         initialElectiveCourseMap[reqItem.protocolItemId] = reqItem.courseId;
       }
     }
+  }
+
+  const now = new Date();
+  const isWindowOpen =
+    now >= activeTerm.selectionOpenAt && now <= activeTerm.selectionCloseAt;
+  const canSubmit = enrollment.status === "ACTIVE" && isWindowOpen;
+  let blockedReason: string | null = null;
+  if (enrollment.status !== "ACTIVE") {
+    blockedReason =
+      "Program kaydınız aktif olmadığı için ders seçimi gönderilemez (durum: " +
+      enrollment.status +
+      ").";
+  } else if (!isWindowOpen) {
+    blockedReason = `Ders seçimi penceresi (${new Date(activeTerm.selectionOpenAt).toLocaleDateString("tr-TR")} – ${new Date(activeTerm.selectionCloseAt).toLocaleDateString("tr-TR")}) dışındasınız.`;
   }
 
   const excludedElectiveCourseIds = Array.from(
@@ -174,6 +189,8 @@ export default async function StudentCourseSelectionPage() {
         requestStatus={currentRequest?.status || null}
         decisionNote={currentRequest?.decisionNote || null}
         isApproved={currentRequest?.status === "APPROVED"}
+        canSubmit={canSubmit}
+        blockedReason={blockedReason}
         form01DocId={currentRequest?.formDocumentId}
         catalogCourses={catalogCourses}
       />

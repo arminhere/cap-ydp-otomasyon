@@ -11,6 +11,7 @@ export interface SessionUser {
   email: string;
   role: UserRole;
   studentId?: string;
+  tokenVersion?: number;
 }
 
 /**
@@ -88,6 +89,7 @@ export function verifySession(token: string): SessionUser | null {
       email: payload.email,
       role: payload.role,
       studentId: payload.studentId,
+      tokenVersion: payload.tokenVersion,
     };
   } catch {
     return null;
@@ -116,15 +118,7 @@ export async function authenticateUser(
     return { success: false, error: genericError };
   }
 
-  // Disabled accounts cannot log in
-  if (user.status === "DISABLED") {
-    return {
-      success: false,
-      error: "Hesabınız pasife alınmıştır. Lütfen bölüm koordinatörlüğü ile iletişime geçiniz.",
-    };
-  }
-
-  // Check account lockout
+  // Check account lockout before password comparison
   if (user.lockedUntil && user.lockedUntil > new Date()) {
     const remainingMins = Math.ceil(
       (user.lockedUntil.getTime() - Date.now()) / (1000 * 60)
@@ -155,6 +149,14 @@ export async function authenticateUser(
     return { success: false, error: genericError };
   }
 
+  // Disabled accounts cannot log in (checked after password verify to avoid user enumeration)
+  if (user.status === "DISABLED") {
+    return {
+      success: false,
+      error: "Hesabınız pasife alınmıştır. Lütfen bölüm koordinatörlüğü ile iletişime geçiniz.",
+    };
+  }
+
   // Successful login: reset failed attempts
   await db.user.update({
     where: { id: user.id },
@@ -171,6 +173,7 @@ export async function authenticateUser(
     email: user.email,
     role: user.role as UserRole,
     studentId: user.student?.id,
+    tokenVersion: user.tokenVersion,
   };
 
   return { success: true, user: sessionUser };

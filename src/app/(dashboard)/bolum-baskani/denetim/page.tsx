@@ -1,6 +1,7 @@
+import Link from "next/link";
 import { db } from "@/lib/db";
 import { requireUserWithRole } from "@/lib/session";
-import { ShieldAlert } from "lucide-react";
+import { ShieldAlert, ChevronLeft, ChevronRight } from "lucide-react";
 import { AUDIT_ACTION_LABELS, AUDIT_ENTITY_LABELS } from "@/lib/labels";
 
 function formatAuditJson(raw: string | null): string {
@@ -22,14 +23,26 @@ function formatAuditJson(raw: string | null): string {
   }
 }
 
-export default async function DepartmentHeadAuditPage() {
+export default async function DepartmentHeadAuditPage({
+  searchParams,
+}: {
+  searchParams?: { page?: string };
+}) {
   await requireUserWithRole(["DEPARTMENT_HEAD"]);
 
-  const auditLogs = await db.auditLog.findMany({
-    include: { actor: true },
-    orderBy: { createdAt: "desc" },
-    take: 50,
-  });
+  const pageSize = 50;
+  const currentPage = Math.max(1, Number.parseInt(searchParams?.page || "1", 10) || 1);
+
+  const [totalCount, auditLogs] = await Promise.all([
+    db.auditLog.count(),
+    db.auditLog.findMany({
+      include: { actor: true },
+      orderBy: { createdAt: "desc" },
+      skip: (currentPage - 1) * pageSize,
+      take: pageSize,
+    }),
+  ]);
+  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
 
   return (
     <div className="space-y-6">
@@ -134,6 +147,40 @@ export default async function DepartmentHeadAuditPage() {
               )}
             </tbody>
           </table>
+        </div>
+      </div>
+
+      {/* Pagination Bar */}
+      <div className="flex items-center justify-between bg-white px-5 py-3 rounded-xl border border-slate-200 shadow-sm text-xs text-slate-600">
+        <span>
+          Toplam <strong>{totalCount}</strong> denetim kaydı · Sayfa{" "}
+          <strong>{currentPage}</strong> / {totalPages}
+        </span>
+        <div className="flex items-center gap-2">
+          {currentPage > 1 ? (
+            <Link
+              href={`/bolum-baskani/denetim?page=${currentPage - 1}`}
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 font-semibold text-slate-700"
+            >
+              <ChevronLeft className="w-3.5 h-3.5" /> Önceki
+            </Link>
+          ) : (
+            <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-slate-400">
+              <ChevronLeft className="w-3.5 h-3.5" /> Önceki
+            </span>
+          )}
+          {currentPage < totalPages ? (
+            <Link
+              href={`/bolum-baskani/denetim?page=${currentPage + 1}`}
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 font-semibold text-slate-700"
+            >
+              Sonraki <ChevronRight className="w-3.5 h-3.5" />
+            </Link>
+          ) : (
+            <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-slate-400">
+              Sonraki <ChevronRight className="w-3.5 h-3.5" />
+            </span>
+          )}
         </div>
       </div>
     </div>

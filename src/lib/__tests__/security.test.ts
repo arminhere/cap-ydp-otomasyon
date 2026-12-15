@@ -14,6 +14,7 @@ test("Password strength enforcement & strong temporary password generation", () 
   assert.equal(validatePasswordStrength("ALLUPPERCASE123!").valid, false); // no lowercase
   assert.equal(validatePasswordStrength("NoDigitsHere!").valid, false); // no digit
   assert.equal(validatePasswordStrength("NoSpecial1234").valid, false); // no symbol
+  assert.equal(validatePasswordStrength("Password123!").valid, false); // common pattern
 
   assert.equal(validatePasswordStrength("SelcukKoor!2026#").valid, true);
   assert.equal(validatePasswordStrength("SelcukOgr@2026$").valid, true);
@@ -32,9 +33,11 @@ test("Uploaded file magic-byte, extension, and malicious content validation", ()
   const spoofedPdf = Buffer.from("<html><script>alert(1)</script></html>");
   assert.equal(validateUploadedFile(spoofedPdf, "application/pdf", "fake.pdf").valid, false);
 
-  // PDF with embedded JavaScript marker
+  // PDF with embedded JavaScript marker (including no-space /JS( and /OpenAction)
   const jsPdf = Buffer.from("%PDF-1.4\n/JavaScript (app.alert(1))\n%%EOF");
   assert.equal(validateUploadedFile(jsPdf, "application/pdf", "malicious.pdf").valid, false);
+  const jsParenPdf = Buffer.from("%PDF-1.4\n/OpenAction << /S /JS(app.alert(1)) >>\n%%EOF");
+  assert.equal(validateUploadedFile(jsParenPdf, "application/pdf", "malicious2.pdf").valid, false);
 
   // Dangerous executable / script / HTML extensions
   assert.equal(validateUploadedFile(validPdf, "application/pdf", "payload.exe").valid, false);

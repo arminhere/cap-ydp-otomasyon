@@ -4,7 +4,7 @@
 > *Çift Ana Dal (ÇAP) ve Yan Dal (YDP) Öğrenci Takip Otomasyonu*  
 > **Live Deployment:** [https://cap-ydp-otomasyon.vercel.app/](https://cap-ydp-otomasyon.vercel.app/)
 
-[![Tests](https://img.shields.io/badge/tests-11%2F11%20passing-brightgreen.svg)]()
+[![Tests](https://img.shields.io/badge/tests-12%2F12%20passing-brightgreen.svg)]()
 [![Node](https://img.shields.io/badge/node-%3E%3D20.0.0-blue.svg)]()
 [![Next.js](https://img.shields.io/badge/Next.js-14-black.svg)]()
 [![Prisma](https://img.shields.io/badge/Prisma-5-teal.svg)]()
@@ -19,9 +19,10 @@ Bu platform, Selçuk Üniversitesi Bilgisayar Mühendisliği Bölümü tarafınd
 ### Temel Yetenekler
 * **Sunucu Taraflı Rol Ayrımı (RBAC):** **Koordinatör**, **Öğrenci** ve **Bölüm Başkanı (Salt-Okunur)** rolleri her Next.js Server Component ve Server Action içinde zorunlu kılınmıştır. Yetkisiz erişimlerde özel `HTTP 403 /erisim-yok` sayfası gösterilir.
 * **Sürümlü Yönerge Motoru & Tarihsel Anlık Görüntü (Snapshot):** Tüm sayısal eşikler (ÇAP ve YDP GANO sınırları, boş dönem limitleri, kredi barajları) veritabanında `ProgramRule` tablosunda tutulur ve güncellendikçe `ProgramRuleHistory` ile sürümlenir. Öğrenci GANO kontrolleri `RuleEvaluationSnapshot` tablosunda o günkü kural sürümü ve yönerge maddesiyle dondurulur; sonraki kural değişiklikleri geçmiş değerlendirmeleri bozmaz.
-* **135 AKTS İntibak Protokolü & Öğrenciye Özel Özelleştirme:** Elektrik-Elektronik → Bilgisayar Mühendisliği protokolü (20 zorunlu ders, seçmeli yuvalar ve dipnot muafiyetleri), katalog yönetimi, koordinatörün öğrenci kartı üzerinden gerekçeli ve tarihli tekil ders ekleme/çıkarma (`StudentCourseOverride`) işlemleri.
-* **Otomatik Resmi FORM01 (.docx) Üretimi:** Koordinatör onayında fakültenin resmi Word şablonu (`documents/FORM01...docx`) sunucu tarafında doldurulup veritabanında kalıcı olarak saklanır.
-* **Onay Kilidi, Soft-Delete ve Geriye Dönük/Toplu Aktarım:** Onaylanan seçimler kilitlenir; hiçbir akademik kayıt fiziksel olarak silinmez (yalnızca pasife alma/arşivleme ve gerekçeli iptal). Mevcut öğrenciler için geriye dönük not girişi ve CSV ile toplu öğrenci aktarımı (`parseStudentsCsv`) desteklenir.
+* **135 AKTS ÇAP & 64 AKTS YDP İntibak Protokolleri ve Özelleştirme:** Elektrik-Elektronik → Bilgisayar Mühendisliği ÇAP protokolü (20 zorunlu ders, 8 seçmeli yuva, 8 dipnot muafiyeti) ve 64 AKTS Yan Dal ders havuzu (`>= 30 AKTS` ve `>= 6 ders` takibi), katalog yönetimi, koordinatörün gerekçeli ve tarihli tekil ders ekleme/çıkarma (`StudentCourseOverride`) işlemleri.
+* **Otomatik Resmi FORM01 (.docx) Üretimi:** Koordinatör onayında fakültenin resmi Word şablonu (`documents/FORM01...docx`) XML-kaçışlı ve gerçek `SHA-256` özetiyle doldurulup veritabanında saklanır.
+* **Onay Kilidi, Soft-Delete, Öğrenci Not Beyanı & Toplu Aktarım:** Onaylanan seçimler kilitlenir; hiçbir akademik kayıt fiziksel olarak silinmez (reddedilen/iptal edilen talepler arşivlenir; öğrenci hesapları `tokenVersion` artırımıyla pasife alınır). Mevcut öğrenciler için geriye dönük not girişi, transkript şartlı öğrenci not beyanı ve tek kullanımlık geçici şifre çıktılı CSV toplu aktarım (`parseStudentsCsv`) desteklenir.
+* **Akademik Dönem, Profil & İndirilebilir Mevzuat:** Koordinatör yeni akademik dönem tanımlayıp seçim takvimini yönetebilir (`/koordinator/donemler`), öğrenciler profil iletişim bilgilerini güncelleyebilir (`/ogrenci/profil`) ve yetkili kullanıcılar resmi yönerge/formları indirebilir (`/yonergeler`).
 * **İzlenebilir Belge Talepleri, Sürümleme & Mesajlaşma:** Koordinatör öğrenciden son tarihli ek belge talep edebilir (`REQUESTED → UPLOADED → APPROVED/REJECTED`), belgeler eski sürümü koruyarak sürümleyebilir, yazışmalara dosya eki eklenebilir ve okunmamış mesaj bildirimleri izlenir.
 
 ---
@@ -85,7 +86,7 @@ docker compose up --build
 
 ## 🔑 Değerlendirme ve Test Hesapları (Sentetik Veri)
 
-Canlı ve Docker ortamlarında gerçek kişilere ait veri bulunmaz. Her rol için birbirinden farklı güçlü şifreler tanımlanmıştır (giriş ekranındaki **Hızlı Doldur** butonları ile de tek tıkla doldurulabilir):
+Canlı ve Docker ortamlarında gerçek kişilere ait veri bulunmaz. Her rol için birbirinden farklı güçlü şifreler tanımlanmıştır (güvenlik gereği şifreler istemci kodunda saklanmaz; giriş ekranındaki rol butonları yalnızca e-posta adresini doldurur):
 
 | Rol | E-posta | Şifre | Yetki Kapsamı |
 | :--- | :--- | :--- | :--- |
@@ -98,7 +99,7 @@ Canlı ve Docker ortamlarında gerçek kişilere ait veri bulunmaz. Her rol içi
 ## 🏗️ Mimari ve Veri Modeli (Architecture & Data Model)
 
 * **Sunucu Mimarisi:** Next.js 14 App Router + React Server Components + Next.js Server Actions + Prisma ORM 5 + PostgreSQL.
-* **Veri Modeli (18 İlişkisel Tablo):**
+* **Veri Modeli (23 İlişkisel Tablo):**
   * *Kimlik & Yetki:* `User`, `AuthToken`
   * *Akademik Yapı:* `HomeDepartment`, `Program`, `Protocol`, `ProtocolItem`, `Course`, `AcademicTerm`
   * *Öğrenci & İntibak:* `Student`, `ProgramEnrollment`, `StudentCourseOverride`, `CourseSelectionRequest`, `CourseSelectionItem`, `CourseAttempt`, `TermAcademicStatus`
@@ -112,9 +113,9 @@ Canlı ve Docker ortamlarında gerçek kişilere ait veri bulunmaz. Her rol içi
 ### Alınan Güvenlik Önlemleri
 1. **Sunucu Tarafı RBAC ve `/erisim-yok` (HTTP 403):** Tüm sayfalar ve Server Action'lar sunucu tarafında oturum ve rol doğrulaması yapar. Yetkisiz rol yönlendirmeleri `403 Erişim Yok` sayfasına düşer; Bölüm Başkanı tüm yazma işlemlerinden sunucu tarafında engellenir.
 2. **Nesne Düzeyi Yetkilendirme (IDOR Koruması):** `/api/documents/[id]/download` uç noktası ve tüm öğrenci işlemleri, öğrencinin yalnızca kendi `studentId` kaydına erişmesine izin verir.
-3. **Kimlik Doğrulama & Kaba Kuvvet Koruması:** `bcrypt` (cost 12) parola özeti, zamanlama saldırısı önlemi (olmayan kullanıcıda sahte bcrypt karşılaştırması), 5 hatalı denemede 15 dakikalık hesap kilidi, `HMAC SHA-256` imzalı `HttpOnly; SameSite=Lax` çerezler, pasif (`DISABLED`) hesap engeli ve en az 10 karakterli karmaşık parola politikası (`validatePasswordStrength`).
-4. **Yüklenen Dosya İçerik & Sihirli Bayt (Magic-Byte) Doğrulaması:** `validateUploadedFile` yalnızca MIME tipine güvenmez; PDF (`%PDF-`), PNG, JPEG ve DOCX (ZIP yapısı + `[Content_Types].xml`) sihirli baytlarını denetler, çift uzantılı/çalıştırılabilir dosyaları (`.exe`, `.html`, `.svg`, vb.), PDF içi `/JavaScript` / `/Launch` betiklerini ve makro içeren DOCX (`word/vbaProject.bin`) dosyalarını engeller.
-5. **HTTP Güvenlik Başlıkları & Hata Maskeleme:** `next.config.mjs` ve indirme uç noktasında `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy` başlıkları uygulanır; özel `error.tsx` ve `sanitizeErrorMessage` ile yığın izleri ve veritabanı hataları dışarı sızdırılmaz.
+3. **Kimlik Doğrulama & Kaba Kuvvet Koruması:** `bcrypt` (cost 12) parola özeti, zamanlama saldırısı önlemi (olmayan kullanıcıda sahte bcrypt karşılaştırması), 5 hatalı denemede 15 dakikalık hesap kilidi, `HMAC SHA-256` imzalı `HttpOnly; SameSite=Lax` çerezler, her istekte canlı `User.status` ve `tokenVersion` oturum iptali denetimi ile en az 10 karakterli (yaygın şifre engelli) karmaşık parola politikası (`validatePasswordStrength`).
+4. **Yüklenen Dosya İçerik & Sihirli Bayt (Magic-Byte) Doğrulaması:** `validateUploadedFile` yalnızca MIME tipine güvenmez; PDF (`%PDF-`), PNG, JPEG ve DOCX (ZIP yapısı + `[Content_Types].xml`) sihirli baytlarını denetler, çift uzantılı/çalıştırılabilir dosyaları (`.exe`, `.html`, `.svg`, vb.), PDF içi `/JavaScript` / `/JS` / `/OpenAction` / `/Launch` betiklerini ve makro içeren DOCX (`word/vbaProject.bin`) dosyalarını engeller.
+5. **HTTP Güvenlik Başlıkları & Hata Maskeleme:** `next.config.mjs` (`poweredByHeader: false`) ve indirme uç noktasında `CSP`, `HSTS`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy` başlıkları uygulanır; özel `error.tsx` ve `sanitizeErrorMessage` ile yığın izleri ve veritabanı hataları dışarı sızdırılmaz.
 6. **Soft-Delete & Değiştirilemez Denetim Günlüğü:** Hiçbir kayıt fiziksel olarak silinmez (`ARCHIVE_STUDENT` ile hesap pasife alınır ve tüm geçmiş korunur); her işlem aktör, zaman damgası, IP ve önceki/sonraki JSON farkıyla `AuditLog` tablosuna yazılır.
 
 ### Kendi Test Ortamımızda Yapılan Sızma ve Doğrulama Testleri
@@ -130,7 +131,7 @@ Canlı ve Docker ortamlarında gerçek kişilere ait veri bulunmaz. Her rol içi
 ```bash
 npm test
 ```
-* **11/11 test geçmektedir** (`academic_rules.test.ts`, `auth.test.ts`, `change_password.test.ts`, `docx.test.ts`, `e2e_workflows.test.ts`, `security.test.ts`, `p1_features.test.ts`).
+* **12/12 test geçmektedir** (`academic_rules.test.ts`, `auth.test.ts`, `change_password.test.ts`, `docx.test.ts`, `e2e_workflows.test.ts`, `security.test.ts`, `p1_features.test.ts`).
 
 ---
 

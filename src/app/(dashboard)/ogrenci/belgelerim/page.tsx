@@ -17,6 +17,11 @@ export default async function StudentDocumentsPage() {
     },
   });
 
+  const terms = await db.academicTerm.findMany({
+    orderBy: { startDate: "desc" },
+    select: { id: true, academicYear: true, semester: true },
+  });
+
   const documents = student?.documents || [];
   const supersededIds = new Set(
     documents
@@ -69,14 +74,7 @@ export default async function StudentDocumentsPage() {
                   ? "YÜKLENDİ (İNCELEMEDE)"
                   : "İSTENDİ";
 
-              const documents = student?.documents || [];
-  const supersededIds = new Set(
-    documents
-      .map((d) => d.supersedesId)
-      .filter((id): id is string => Boolean(id))
-  );
-
-  return (
+              return (
                 <div key={req.id} className="py-3.5 space-y-2.5">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <div>
@@ -116,7 +114,7 @@ export default async function StudentDocumentsPage() {
           <UploadCloud className="w-5 h-5 text-blue-600" /> Yeni Belge Yükle
         </h2>
 
-        <DocumentUploadForm mode="main" />
+        <DocumentUploadForm mode="main" terms={terms} />
       </div>
 
       {/* Uploaded Documents List */}

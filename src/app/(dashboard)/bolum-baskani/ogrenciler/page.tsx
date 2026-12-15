@@ -15,7 +15,7 @@ export default async function DepartmentHeadStudentsPage() {
           program: true,
           protocol: true,
           termStatuses: {
-            orderBy: { createdAt: "desc" },
+            orderBy: { term: { startDate: "desc" } },
             take: 1,
             include: { term: true },
           },

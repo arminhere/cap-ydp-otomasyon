@@ -1,7 +1,7 @@
 import { getCurrentUser } from "@/lib/session";
 import { getProgramRules } from "@/lib/rules";
 import { redirect } from "next/navigation";
-import { BookOpen, FileText, CheckCircle2, AlertTriangle, ShieldCheck } from "lucide-react";
+import { BookOpen, FileText, CheckCircle2, AlertTriangle, ShieldCheck, Download } from "lucide-react";
 
 export default async function RegulationsPage() {
   const user = await getCurrentUser();
@@ -126,29 +126,60 @@ export default async function RegulationsPage() {
       <div className="bg-white rounded-lg border border-slate-200 p-5 space-y-3">
         <h2 className="text-base font-bold text-slate-900">Arşiv Belgeleri ve Şablonlar</h2>
         <div className="divide-y divide-slate-100 text-xs">
-          <div className="py-2.5 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <FileText className="w-4 h-4 text-blue-600" />
-              <span className="font-medium text-slate-800">FORM01 - Ders Kayıt Formu Şablonu (.docx)</span>
+          {[
+            {
+              slug: "cap-yonergesi",
+              title: "Selçuk Üniversitesi Çift Ana Dal Yönergesi (20.05.2026 / 2026-20)",
+              meta: "Senato Onaylı Resmi Mevzuat (.pdf)",
+              color: "text-blue-700",
+            },
+            {
+              slug: "ydp-yonergesi",
+              title: "Selçuk Üniversitesi Yan Dal Yönergesi (26.10.2023 / 2023-131)",
+              meta: "Senato Onaylı Resmi Mevzuat (.pdf)",
+              color: "text-purple-700",
+            },
+            {
+              slug: "form01-sablon",
+              title: "FORM01 - Ders Kayıt Formu Şablonu (.docx)",
+              meta: "Resmi Fakülte Şablonu",
+              color: "text-blue-600",
+            },
+            {
+              slug: "ydp-formlari",
+              title: "Yan Dal (YDP) Kabul, Protokol ve Ders Kayıt Formları (.pdf)",
+              meta: "Resmi Fakülte Şablonu",
+              color: "text-indigo-600",
+            },
+            {
+              slug: "protokol-eem-bm",
+              title: `Protokol - Elektrik-Elektronikten Bilgisayara (${capRequiredAkts} AKTS)`,
+              meta: "Bölüm Kurulu Onaylı",
+              color: "text-emerald-600",
+            },
+            {
+              slug: "cap-rehberi",
+              title: "Çift Anadal Rehberi (Teknoloji Fakültesi, Şubat 2025)",
+              meta: "Öğrenci Kılavuzu",
+              color: "text-purple-600",
+            },
+          ].map((doc) => (
+            <div key={doc.slug} className="py-2.5 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <FileText className={`w-4 h-4 ${doc.color} shrink-0`} />
+                <div>
+                  <span className="font-medium text-slate-800 block">{doc.title}</span>
+                  <span className="text-[11px] text-slate-400">{doc.meta}</span>
+                </div>
+              </div>
+              <a
+                href={`/api/regulations/${doc.slug}`}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-slate-100 hover:bg-blue-50 text-blue-700 border border-slate-200 font-semibold transition shrink-0"
+              >
+                <Download className="w-3.5 h-3.5" /> İndir
+              </a>
             </div>
-            <span className="text-slate-400">Resmi Fakülte Şablonu</span>
-          </div>
-
-          <div className="py-2.5 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <FileText className="w-4 h-4 text-emerald-600" />
-              <span className="font-medium text-slate-800">Protokol - Elektrik-Elektronikten Bilgisayara ({capRequiredAkts} AKTS)</span>
-            </div>
-            <span className="text-slate-400">Bölüm Kurulu Onaylı</span>
-          </div>
-
-          <div className="py-2.5 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <FileText className="w-4 h-4 text-purple-600" />
-              <span className="font-medium text-slate-800">Çift Anadal Rehberi (Teknoloji Fakültesi, Şubat 2025)</span>
-            </div>
-            <span className="text-slate-400">Öğrenci Kılavuzu</span>
-          </div>
+          ))}
         </div>
       </div>
     </div>

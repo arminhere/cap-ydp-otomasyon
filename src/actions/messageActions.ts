@@ -118,7 +118,7 @@ export async function sendMessageWithAttachmentAction(formData: FormData) {
         sizeBytes: attachment.size,
         sha256,
         contentBytes: buffer,
-        approvalStatus: "APPROVED",
+        approvalStatus: user.role === "COORDINATOR" ? "APPROVED" : "PENDING",
         uploadedBy: user.id,
       },
     });

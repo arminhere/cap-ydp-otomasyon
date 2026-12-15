@@ -1,5 +1,6 @@
 "use server";
 
+import crypto from "crypto";
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { requireUserWithRole, getCurrentUser } from "@/lib/session";
@@ -24,11 +25,39 @@ export async function submitCourseSelectionAction(
   // Object-level check: Verify student owns this enrollment
   const enrollment = await db.programEnrollment.findUnique({
     where: { id: enrollmentId },
-    include: { student: true },
+    include: {
+      student: true,
+      attempts: {
+        where: { status: { in: ["PASSED", "EXEMPT"] } },
+        select: { courseId: true },
+      },
+      courseOverrides: {
+        include: { course: true },
+        orderBy: { createdAt: "asc" },
+      },
+    },
   });
 
   if (!enrollment || enrollment.studentId !== user.studentId) {
     return { error: "Yetkisiz erişim: Başka bir öğrencinin kaydı üzerinde işlem yapamazsınız." };
+  }
+
+  if (enrollment.status !== "ACTIVE") {
+    return {
+      error: "Yalnızca aktif program kaydına sahip öğrenciler dönemlik ders seçimi yapabilir.",
+    };
+  }
+
+  // Verify term is active and within registration window
+  const term = await db.academicTerm.findUnique({ where: { id: termId } });
+  if (!term || !term.isCurrent) {
+    return { error: "Seçilen akademik dönem aktif değildir." };
+  }
+  const now = new Date();
+  if (now < term.selectionOpenAt || now > term.selectionCloseAt) {
+    return {
+      error: `Ders seçimi penceresi (${new Date(term.selectionOpenAt).toLocaleDateString("tr-TR")} – ${new Date(term.selectionCloseAt).toLocaleDateString("tr-TR")}) dışındasınız.`,
+    };
   }
 
   const uniqueSelectedIds = Array.from(new Set(selectedProtocolItemIds));
@@ -36,21 +65,48 @@ export async function submitCourseSelectionAction(
     return { error: "Lütfen en az bir ders seçiniz." };
   }
 
-  // Fetch the selected protocol items
-  const protocolItems = await db.protocolItem.findMany({
-    where: {
-      id: { in: uniqueSelectedIds },
-      protocolId: enrollment.protocolId,
-    },
-    include: { course: true },
-  });
+  // Latest overrides per course
+  const latestOverrideByCourse = new Map<
+    string,
+    { action: string; course: { id: string; akts: number; isActive: boolean } }
+  >();
+  for (const ov of enrollment.courseOverrides) {
+    latestOverrideByCourse.set(ov.courseId, {
+      action: ov.action,
+      course: ov.course,
+    });
+  }
 
-  if (protocolItems.length !== uniqueSelectedIds.length) {
+  const completedCourseIds = new Set(enrollment.attempts.map((a) => a.courseId));
+
+  const overrideSelectedCourseIds = uniqueSelectedIds
+    .filter((id) => id.startsWith("override-"))
+    .map((id) => id.slice("override-".length));
+  const protocolSelectedIds = uniqueSelectedIds.filter(
+    (id) => !id.startsWith("override-")
+  );
+
+  // Fetch the selected protocol items
+  const protocolItems = protocolSelectedIds.length
+    ? await db.protocolItem.findMany({
+        where: {
+          id: { in: protocolSelectedIds },
+          protocolId: enrollment.protocolId,
+        },
+        include: { course: true },
+      })
+    : [];
+
+  if (protocolItems.length !== protocolSelectedIds.length) {
     return { error: "Seçilen bazı dersler protokolünüzde bulunamadı." };
   }
 
   const electiveCourseMap = options?.electiveCourseMap || {};
-  const resolvedItems: Array<{ protocolItemId: string; courseId: string; akts: number }> = [];
+  const resolvedItems: Array<{
+    protocolItemId: string | null;
+    courseId: string;
+    akts: number;
+  }> = [];
   const chosenElectiveCourseIds: string[] = [];
 
   for (const item of protocolItems) {
@@ -60,6 +116,12 @@ export async function submitCourseSelectionAction(
         error: "Seçtiğiniz teknik seçmeli yuvası için katalogdan bir ders belirlemelisiniz.",
       };
     }
+    if (item.course && latestOverrideByCourse.get(item.course.id)?.action === "REMOVE") {
+      return { error: "Koordinatör tarafından müfredatınızdan çıkarılan ders seçilemez." };
+    }
+    if (completedCourseIds.has(resolvedCourseId)) {
+      return { error: "Daha önce geçilen veya muaf olunan bir ders tekrar seçilemez." };
+    }
     if (!item.courseId) {
       chosenElectiveCourseIds.push(resolvedCourseId);
     }
@@ -67,6 +129,21 @@ export async function submitCourseSelectionAction(
       protocolItemId: item.id,
       courseId: resolvedCourseId,
       akts: item.akts,
+    });
+  }
+
+  for (const ovCourseId of overrideSelectedCourseIds) {
+    const ov = latestOverrideByCourse.get(ovCourseId);
+    if (!ov || ov.action !== "ADD") {
+      return { error: "Seçilen ek ders koordinatör intibak listenizde bulunamadı." };
+    }
+    if (completedCourseIds.has(ovCourseId)) {
+      return { error: "Daha önce geçilen veya muaf olunan bir ders tekrar seçilemez." };
+    }
+    resolvedItems.push({
+      protocolItemId: null,
+      courseId: ovCourseId,
+      akts: ov.course.akts,
     });
   }
 
@@ -94,42 +171,47 @@ export async function submitCourseSelectionAction(
   const nextStatus = isDraft ? "DRAFT" : "SUBMITTED";
   const totalAkts = resolvedItems.reduce((sum, item) => sum + item.akts, 0);
 
-  const existing = await db.courseSelectionRequest.findUnique({
-    where: {
-      enrollmentId_termId: { enrollmentId, termId },
-    },
+  // Inspect latest request for this enrollment & term
+  const latestRequest = await db.courseSelectionRequest.findFirst({
+    where: { enrollmentId, termId },
+    orderBy: { createdAt: "desc" },
   });
 
-  if (existing && existing.status === "APPROVED") {
+  if (latestRequest && latestRequest.status === "APPROVED") {
     return { error: "Onaylanmış bir ders seçimi değiştirilemez veya yeniden gönderilemez." };
   }
 
-  // Upsert the course selection request
+  // Soft-delete / immutability rule: Never delete items from REJECTED or CANCELLED requests;
+  // only update an in-flight DRAFT/SUBMITTED request, or create a brand-new revision row.
+  const canUpdateInPlace =
+    latestRequest &&
+    (latestRequest.status === "DRAFT" || latestRequest.status === "SUBMITTED");
+
   const request = await db.$transaction(async (tx) => {
-    if (existing) {
+    let req;
+    if (canUpdateInPlace && latestRequest) {
       await tx.courseSelectionItem.deleteMany({
-        where: { requestId: existing.id },
+        where: { requestId: latestRequest.id },
+      });
+      req = await tx.courseSelectionRequest.update({
+        where: { id: latestRequest.id },
+        data: {
+          status: nextStatus,
+          totalAkts,
+          submittedAt: isDraft ? null : new Date(),
+        },
+      });
+    } else {
+      req = await tx.courseSelectionRequest.create({
+        data: {
+          enrollmentId,
+          termId,
+          status: nextStatus,
+          totalAkts,
+          submittedAt: isDraft ? null : new Date(),
+        },
       });
     }
-
-    const req = await tx.courseSelectionRequest.upsert({
-      where: {
-        enrollmentId_termId: { enrollmentId, termId },
-      },
-      update: {
-        status: nextStatus,
-        totalAkts,
-        submittedAt: isDraft ? null : new Date(),
-        decisionNote: isDraft ? existing?.decisionNote ?? null : null,
-      },
-      create: {
-        enrollmentId,
-        termId,
-        status: nextStatus,
-        totalAkts,
-        submittedAt: isDraft ? null : new Date(),
-      },
-    });
 
     for (const item of resolvedItems) {
       await tx.courseSelectionItem.create({
@@ -149,6 +231,7 @@ export async function submitCourseSelectionAction(
     action: isDraft ? "SAVE_COURSE_SELECTION_DRAFT" : "SUBMIT_COURSE_SELECTION",
     entityType: "CourseSelectionRequest",
     entityId: request.id,
+    before: latestRequest ? { status: latestRequest.status } : null,
     after: { status: nextStatus, totalAkts, courseCount: resolvedItems.length },
   });
 
@@ -179,7 +262,11 @@ export async function approveCourseSelectionAction(requestId: string) {
   });
 
   if (!request) {
-    throw new Error("Ders seçim talebi bulunamadı.");
+    return { error: "Ders seçim talebi bulunamadı." };
+  }
+
+  if (request.status !== "SUBMITTED") {
+    return { error: "Yalnızca onay bekleyen (SUBMITTED) ders seçimleri onaylanabilir." };
   }
 
   const student = request.enrollment.student;
@@ -199,14 +286,17 @@ export async function approveCourseSelectionAction(requestId: string) {
     studentName: `${student.firstName} ${student.lastName}`,
     homeFaculty: student.homeDepartment.faculty,
     homeDepartment: student.homeDepartment.name,
+    targetDepartment: "Bilgisayar Mühendisliği",
     academicYear: request.term.academicYear,
     semester: request.term.semester as "GUZ" | "BAHAR",
     dateStr: new Date().toLocaleDateString("tr-TR"),
     courses: coursesForDoc,
   });
 
+  const realSha256 = crypto.createHash("sha256").update(docxBuffer).digest("hex");
+
   await db.$transaction(async (tx) => {
-    // 1. Save generated document in DB
+    // 1. Save generated document in DB with real SHA-256
     const doc = await tx.document.create({
       data: {
         studentId: student.id,
@@ -221,7 +311,7 @@ export async function approveCourseSelectionAction(requestId: string) {
           : `FORM01_${student.programStudentNo}_${request.term.academicYear}.docx`,
         mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         sizeBytes: docxBuffer.length,
-        sha256: "generated_sha256",
+        sha256: realSha256,
         contentBytes: docxBuffer,
         isGenerated: true,
         approvalStatus: "APPROVED",
@@ -229,9 +319,9 @@ export async function approveCourseSelectionAction(requestId: string) {
       },
     });
 
-    // 2. Update request
-    await tx.courseSelectionRequest.update({
-      where: { id: requestId },
+    // 2. Update request (guarded inside tx on SUBMITTED)
+    const updatedReq = await tx.courseSelectionRequest.updateMany({
+      where: { id: requestId, status: "SUBMITTED" },
       data: {
         status: "APPROVED",
         decidedBy: actor.id,
@@ -239,8 +329,17 @@ export async function approveCourseSelectionAction(requestId: string) {
         formDocumentId: doc.id,
       },
     });
+    if (updatedReq.count === 0) {
+      throw new Error("Talep durumu değiştiği için onaylanamadı.");
+    }
 
-    // 3. Register active course attempts for the term
+    // 3. Reset emptyTermStreak since student enrolled in this term
+    await tx.programEnrollment.update({
+      where: { id: request.enrollmentId },
+      data: { emptyTermStreak: 0 },
+    });
+
+    // 4. Register active course attempts for the term
     for (const item of request.items) {
       await tx.courseAttempt.create({
         data: {
@@ -259,7 +358,8 @@ export async function approveCourseSelectionAction(requestId: string) {
     action: "APPROVE_COURSE_SELECTION",
     entityType: "CourseSelectionRequest",
     entityId: requestId,
-    after: { status: "APPROVED", decidedBy: actor.id },
+    before: { status: request.status },
+    after: { status: "APPROVED", decidedBy: actor.id, sha256: realSha256 },
   });
 
   revalidatePath("/koordinator/onaylar");
@@ -272,8 +372,16 @@ export async function approveCourseSelectionAction(requestId: string) {
 export async function rejectCourseSelectionAction(requestId: string, reasonNote: string) {
   const actor = await requireUserWithRole(["COORDINATOR"]);
 
-  if (!reasonNote || reasonNote.trim().length === 0) {
-    return { error: "Lütfen bir ret gerekçesi giriniz." };
+  if (!reasonNote || reasonNote.trim().length < 3) {
+    return { error: "Lütfen en az 3 karakterlik bir ret gerekçesi giriniz." };
+  }
+
+  const existing = await db.courseSelectionRequest.findUnique({ where: { id: requestId } });
+  if (!existing) {
+    return { error: "Ders seçim talebi bulunamadı." };
+  }
+  if (existing.status !== "SUBMITTED") {
+    return { error: "Yalnızca onay bekleyen ders seçimleri reddedilebilir." };
   }
 
   await db.courseSelectionRequest.update({
@@ -291,7 +399,8 @@ export async function rejectCourseSelectionAction(requestId: string, reasonNote:
     action: "REJECT_COURSE_SELECTION",
     entityType: "CourseSelectionRequest",
     entityId: requestId,
-    after: { status: "REJECTED", decisionNote: reasonNote },
+    before: { status: existing.status },
+    after: { status: "REJECTED", decisionNote: reasonNote.trim() },
   });
 
   revalidatePath("/koordinator/onaylar");

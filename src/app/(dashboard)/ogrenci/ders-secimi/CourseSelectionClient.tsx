@@ -33,6 +33,8 @@ interface Props {
   requestStatus?: string | null;
   decisionNote?: string | null;
   isApproved: boolean;
+  canSubmit?: boolean;
+  blockedReason?: string | null;
   form01DocId?: string | null;
   catalogCourses: CatalogCourseData[];
 }
@@ -48,6 +50,8 @@ export function CourseSelectionClient({
   requestStatus,
   decisionNote,
   isApproved,
+  canSubmit = true,
+  blockedReason,
   form01DocId,
   catalogCourses,
 }: Props) {
@@ -69,7 +73,7 @@ export function CourseSelectionClient({
   const dropdownCourses = electiveOptions.length > 0 ? electiveOptions : catalogCourses;
 
   const toggleItem = (item: ProtocolItemData) => {
-    if (isApproved || item.isOverrideOnly) return;
+    if (isApproved || !canSubmit) return;
     const next = new Set(selectedIds);
     if (next.has(item.id)) {
       next.delete(item.id);
@@ -80,7 +84,7 @@ export function CourseSelectionClient({
   };
 
   const handleElectiveSelect = (slotId: string, courseId: string) => {
-    if (isApproved) return;
+    if (isApproved || !canSubmit) return;
     setElectiveCourseMap((prev) => ({
       ...prev,
       [slotId]: courseId,
@@ -205,6 +209,13 @@ export function CourseSelectionClient({
           </div>
         )}
 
+        {blockedReason && !isApproved && (
+          <div className="p-3 bg-amber-50 border border-amber-200 text-amber-900 text-sm rounded-md flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+            <span>{blockedReason}</span>
+          </div>
+        )}
+
         {isApproved && form01DocId && (
           <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm rounded-md flex items-center justify-between">
             <span>Ders seçiminiz koordinatör tarafından onaylanmıştır.</span>
@@ -249,7 +260,7 @@ export function CourseSelectionClient({
                           type="checkbox"
                           checked={checked}
                           onChange={() => toggleItem(item)}
-                          disabled={isApproved || item.isOverrideOnly}
+                          disabled={isApproved || !canSubmit}
                           className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer disabled:opacity-40"
                         />
                       </td>
@@ -315,20 +326,20 @@ export function CourseSelectionClient({
           <div className="flex items-center gap-3">
             <button
               type="button"
-              disabled={isSubmitting || isApproved}
+              disabled={isSubmitting || isApproved || !canSubmit}
               onClick={() => handleSubmit(true)}
               className={`px-4 py-2 bg-white border border-slate-300 text-slate-700 rounded-md text-sm font-medium transition ${
-                isApproved ? "opacity-50 cursor-not-allowed" : "hover:bg-slate-50 cursor-pointer"
+                isApproved || !canSubmit ? "opacity-50 cursor-not-allowed" : "hover:bg-slate-50 cursor-pointer"
               }`}
             >
               Taslağı kaydet
             </button>
             <button
               type="button"
-              disabled={isSubmitting || isApproved}
+              disabled={isSubmitting || isApproved || !canSubmit}
               onClick={() => handleSubmit(false)}
               className={`px-5 py-2 text-white rounded-md text-sm font-medium transition shadow-sm ${
-                isApproved
+                isApproved || !canSubmit
                   ? "bg-blue-400 cursor-not-allowed"
                   : "bg-blue-600 hover:bg-blue-700 cursor-pointer"
               }`}

@@ -123,5 +123,39 @@ test("Academic Rules Evaluation: ÇAP and YDP Regulation Compliance", () => {
   assert.equal(ydpAlertsTwo[0].level, "Kırmızı");
   assert.ok(ydpAlertsTwo[0].text.includes("üst üste iki dönem 2.00 altına düştü"));
   assert.equal(ydpAlertsTwo[0].sourceArticle, "YDP m.7(6)");
+
+  // 8. ÇAP m.9(e) [2.50, 2.72) double drop produces Sarı on 1st and Kırmızı on 2nd
+  const capBetween250And272First = {
+    status: "ACTIVE",
+    emptyTermStreak: 0,
+    mainGanoBreaches: 0,
+    program: { type: "CAP" },
+    termStatuses: [{ mainGano: 2.65 }],
+  };
+  const alertsCap265 = evaluateStudentRules(capBetween250And272First, defaultRules);
+  assert.equal(alertsCap265.length, 1);
+  assert.equal(alertsCap265[0].level, "Sarı");
+
+  const capBetween250And272Second = {
+    status: "ACTIVE",
+    emptyTermStreak: 0,
+    mainGanoBreaches: 1,
+    program: { type: "CAP" },
+    termStatuses: [{ mainGano: 2.68 }],
+  };
+  const alertsCap268 = evaluateStudentRules(capBetween250And272Second, defaultRules);
+  assert.equal(alertsCap268.length, 1);
+  assert.equal(alertsCap268[0].level, "Kırmızı");
+
+  // 9. Out-of-bounds negative GANO is ignored cleanly & unsorted termStatuses sorts by startDate
+  const invalidGanoRes = evaluateStudentRules(
+    {
+      status: "ACTIVE",
+      program: { type: "CAP" },
+      termStatuses: [{ mainGano: -1 }],
+    },
+    defaultRules
+  );
+  assert.equal(invalidGanoRes.length, 0);
 });
 

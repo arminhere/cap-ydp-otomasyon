@@ -67,7 +67,7 @@ export default function ChangePasswordPage() {
 
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">
-              Yeni Şifre (En az 6 karakter)
+              Yeni Şifre (En az 10 karakter; büyük/küçük harf, rakam ve özel karakter)
             </label>
             <div className="relative">
               <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
@@ -77,7 +77,7 @@ export default function ChangePasswordPage() {
                 type="password"
                 name="newPassword"
                 required
-                minLength={6}
+                minLength={10}
                 placeholder="Yeni şifreniz"
                 className="w-full pl-9 pr-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-600 outline-none"
               />
@@ -96,7 +96,7 @@ export default function ChangePasswordPage() {
                 type="password"
                 name="confirmPassword"
                 required
-                minLength={6}
+                minLength={10}
                 placeholder="Yeni şifrenizi tekrar yazınız"
                 className="w-full pl-9 pr-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-600 outline-none"
               />

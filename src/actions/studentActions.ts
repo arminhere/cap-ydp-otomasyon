@@ -47,9 +47,19 @@ export async function createStudentAction(formData: FormData) {
   }
 
   const data = parsed.data;
+  const cleanEmail = data.email.trim().toLowerCase();
+
+  // Verify selected protocol belongs to selected program
+  const protocol = await db.protocol.findUnique({
+    where: { id: data.protocolId },
+    select: { id: true, programId: true },
+  });
+  if (!protocol || protocol.programId !== data.programId) {
+    return { error: "Seçilen intibak protokolü seçili programa (ÇAP/YDP) ait değildir." };
+  }
 
   // Check unique constraints
-  const existingUser = await db.user.findUnique({ where: { email: data.email } });
+  const existingUser = await db.user.findUnique({ where: { email: cleanEmail } });
   if (existingUser) {
     return { error: "Bu e-posta adresine sahip bir kullanıcı zaten mevcut." };
   }
@@ -70,7 +80,7 @@ export async function createStudentAction(formData: FormData) {
   const newStudent = await db.$transaction(async (tx) => {
     const user = await tx.user.create({
       data: {
-        email: data.email,
+        email: cleanEmail,
         passwordHash: defaultPassword,
         role: "STUDENT",
         status: "ACTIVE",
@@ -188,6 +198,46 @@ export async function updateCoordinatorNoteAction(studentId: string, note: strin
   return { success: true };
 }
 
+const adminStatusSchema = z.enum([
+  "ACTIVE",
+  "FROZEN",
+  "REMOVAL_PENDING",
+  "REMOVED",
+  "COMPLETED",
+  "WITHDRAWN",
+]);
+
+export async function toggleAnaDalGraduatedAction(
+  enrollmentId: string,
+  graduated: boolean
+) {
+  const actor = await requireUserWithRole(["COORDINATOR"]);
+  const enrollment = await db.programEnrollment.findUnique({
+    where: { id: enrollmentId },
+    select: { id: true, studentId: true, anaDalGraduated: true },
+  });
+  if (!enrollment) {
+    return { error: "Kayıt bulunamadı." };
+  }
+
+  await db.programEnrollment.update({
+    where: { id: enrollmentId },
+    data: { anaDalGraduated: graduated },
+  });
+
+  await logAudit({
+    actorId: actor.id,
+    action: "UPDATE_ANA_DAL_GRADUATION",
+    entityType: "ProgramEnrollment",
+    entityId: enrollmentId,
+    before: { anaDalGraduated: enrollment.anaDalGraduated },
+    after: { anaDalGraduated: graduated },
+  });
+
+  revalidatePath(`/koordinator/ogrenci/${enrollment.studentId}`);
+  return { success: true };
+}
+
 export async function executeAdminDecisionAction(
   enrollmentId: string,
   newStatus: string,
@@ -195,17 +245,29 @@ export async function executeAdminDecisionAction(
 ) {
   const actor = await requireUserWithRole(["COORDINATOR"]);
 
+  const parsedStatus = adminStatusSchema.safeParse(newStatus);
+  if (!parsedStatus.success) {
+    return { error: "Geçersiz kayıt durumu seçildi." };
+  }
+
   if (!reasonNote || reasonNote.trim().length === 0) {
     return { error: "İdari karar için gerekçe ve dayanak kararı belirtilmesi zorunludur." };
   }
 
   const enrollment = await db.programEnrollment.findUnique({
     where: { id: enrollmentId },
-    include: { student: true },
+    include: { student: true, program: true },
   });
 
   if (!enrollment) {
     return { error: "Kayıt bulunamadı." };
+  }
+
+  if (parsedStatus.data === "COMPLETED" && !enrollment.anaDalGraduated) {
+    return {
+      error:
+        "Yönerge Kuralı (ÇAP m.8(1)(ç) / YDP m.7(8)): Öğrencinin ana dal programından mezuniyeti onaylanmadan ÇAP diploması veya Yan Dal sertifikası kararı verilemez.",
+    };
   }
 
   const beforeStatus = enrollment.status;
@@ -213,7 +275,7 @@ export async function executeAdminDecisionAction(
   await db.programEnrollment.update({
     where: { id: enrollmentId },
     data: {
-      status: newStatus,
+      status: parsedStatus.data,
       statusReason: reasonNote.trim(),
     },
   });
@@ -224,7 +286,7 @@ export async function executeAdminDecisionAction(
     entityType: "ProgramEnrollment",
     entityId: enrollmentId,
     before: { status: beforeStatus },
-    after: { status: newStatus, statusReason: reasonNote.trim() },
+    after: { status: parsedStatus.data, statusReason: reasonNote.trim() },
   });
 
   revalidatePath(`/koordinator/ogrenci/${enrollment.studentId}`);
@@ -257,10 +319,13 @@ export async function deleteStudentAction(studentId: string, reason?: string) {
   }));
 
   await db.$transaction(async (tx) => {
-    // Soft-delete only: disable user login and mark enrollments as REMOVED
+    // Soft-delete only: disable user login, invalidate active tokens, and mark enrollments as REMOVED
     await tx.user.update({
       where: { id: student.userId },
-      data: { status: "DISABLED" },
+      data: {
+        status: "DISABLED",
+        tokenVersion: { increment: 1 },
+      },
     });
 
     await tx.programEnrollment.updateMany({
@@ -310,6 +375,14 @@ export async function importStudentsCsvAction(formData: FormData) {
     return { error: "Ana dal bölümü, program ve protokol seçimi zorunludur." };
   }
 
+  const protocol = await db.protocol.findUnique({
+    where: { id: protocolId },
+    select: { id: true, programId: true },
+  });
+  if (!protocol || protocol.programId !== programId) {
+    return { error: "Seçilen intibak protokolü seçili programa (ÇAP/YDP) ait değildir." };
+  }
+
   if (!csvFile || csvFile.size === 0) {
     return { error: "Lütfen yüklenecek bir CSV dosyası seçiniz." };
   }
@@ -324,6 +397,12 @@ export async function importStudentsCsvAction(formData: FormData) {
   let importedCount = 0;
   let skippedCount = 0;
   const rowErrors = [...errors];
+  const createdCredentials: Array<{
+    name: string;
+    email: string;
+    programStudentNo: string;
+    tempPassword: string;
+  }> = [];
 
   for (const row of validRows) {
     const cleanEmail = row.email.trim().toLowerCase();
@@ -381,6 +460,12 @@ export async function importStudentsCsvAction(formData: FormData) {
       });
     });
 
+    createdCredentials.push({
+      name: `${row.firstName.trim()} ${row.lastName.trim()}`,
+      email: cleanEmail,
+      programStudentNo: row.programStudentNo.trim(),
+      tempPassword,
+    });
     importedCount++;
   }
 
@@ -406,5 +491,6 @@ export async function importStudentsCsvAction(formData: FormData) {
     importedCount,
     skippedCount,
     errors: rowErrors,
+    createdCredentials,
   };
 }

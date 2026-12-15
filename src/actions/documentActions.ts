@@ -15,6 +15,18 @@ const ALLOWED_MIME_TYPES = [
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
 ];
 
+const ALLOWED_DOCUMENT_TYPES = new Set([
+  "TRANSCRIPT",
+  "STUDENT_CERTIFICATE",
+  "MAIN_GANO_DOCUMENT",
+  "PETITION",
+  "PROTOCOL_SIGNED",
+  "COURSE_FORM_SIGNED",
+  "EXEMPTION_FORM",
+  "FREEZE_DECISION",
+  "OTHER",
+]);
+
 const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10MB
 
 export async function uploadDocumentAction(formData: FormData) {
@@ -28,10 +40,14 @@ export async function uploadDocumentAction(formData: FormData) {
   }
 
   const file = formData.get("file") as File | null;
-  const documentType = formData.get("documentType") as string;
-  const label = formData.get("label") as string;
+  const rawDocumentType = ((formData.get("documentType") as string | null) || "OTHER").trim();
+  const documentType = ALLOWED_DOCUMENT_TYPES.has(rawDocumentType)
+    ? rawDocumentType
+    : "OTHER";
+  const label = ((formData.get("label") as string | null) || "").trim();
   const requestId = (formData.get("requestId") as string | null) || null;
   const supersedesId = (formData.get("supersedesId") as string | null) || null;
+  const termId = ((formData.get("termId") as string | null) || "").trim() || null;
   let targetStudentId = formData.get("studentId") as string | null;
 
   if (user.role === "STUDENT") {
@@ -40,6 +56,16 @@ export async function uploadDocumentAction(formData: FormData) {
 
   if (!targetStudentId) {
     return { error: "Öğrenci kimliği belirlenemedi." };
+  }
+
+  if (supersedesId) {
+    const parentDoc = await db.document.findFirst({
+      where: { id: supersedesId, studentId: targetStudentId },
+      select: { id: true },
+    });
+    if (!parentDoc) {
+      return { error: "Güncellenecek belge kaydı bu öğrenciye ait değil veya bulunamadı." };
+    }
   }
 
   if (!file || file.size === 0) {
@@ -67,7 +93,8 @@ export async function uploadDocumentAction(formData: FormData) {
   const newDoc = await db.document.create({
     data: {
       studentId: targetStudentId,
-      documentType: documentType || "OTHER",
+      termId,
+      documentType,
       label: label || file.name,
       originalName: file.name,
       mimeType: file.type,
@@ -116,28 +143,50 @@ export async function uploadDocumentAction(formData: FormData) {
 export async function reviewDocumentAction(documentId: string, status: "APPROVED" | "REJECTED", note?: string) {
   const actor = await requireUserWithRole(["COORDINATOR"]);
 
-  if (status === "REJECTED" && (!note || note.trim().length === 0)) {
-    return { error: "Reddedilen belgeler için gerekçe belirtilmesi zorunludur." };
+  if (status === "REJECTED" && (!note || note.trim().length < 3)) {
+    return { error: "Reddedilen belgeler için en az 3 karakterlik gerekçe belirtilmesi zorunludur." };
   }
 
   const doc = await db.document.findUnique({ where: { id: documentId } });
   if (!doc) {
     return { error: "Belge bulunamadı." };
   }
+  if (doc.approvalStatus !== "PENDING") {
+    return { error: "Yalnızca onay bekleyen belgeler incelenebilir." };
+  }
 
-  await db.document.update({
-    where: { id: documentId },
-    data: {
-      approvalStatus: status,
-      reviewedBy: actor.id,
-      reviewedAt: new Date(),
-      reviewNote: note?.trim() || null,
-    },
-  });
+  await db.$transaction(async (tx) => {
+    await tx.document.update({
+      where: { id: documentId },
+      data: {
+        approvalStatus: status,
+        reviewedBy: actor.id,
+        reviewedAt: new Date(),
+        reviewNote: note?.trim() || null,
+      },
+    });
 
-  await db.documentRequest.updateMany({
-    where: { fulfilledDocumentId: documentId },
-    data: { status },
+    // When a newer document version is approved, retire any superseded PENDING ancestor
+    if (status === "APPROVED" && doc.supersedesId) {
+      await tx.document.updateMany({
+        where: {
+          id: doc.supersedesId,
+          studentId: doc.studentId,
+          approvalStatus: "PENDING",
+        },
+        data: {
+          approvalStatus: "REJECTED",
+          reviewedBy: actor.id,
+          reviewedAt: new Date(),
+          reviewNote: "Yeni sürüm onaylandığı için arşive alındı.",
+        },
+      });
+    }
+
+    await tx.documentRequest.updateMany({
+      where: { fulfilledDocumentId: documentId },
+      data: { status },
+    });
   });
 
   await logAudit({

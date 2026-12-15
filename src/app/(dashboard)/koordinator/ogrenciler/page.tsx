@@ -47,6 +47,7 @@ export default async function CoordinatorStudentsPage() {
           programs={programs.map((p) => ({ id: p.id, name: p.name }))}
           protocols={protocols.map((pr) => ({
             id: pr.id,
+            programId: pr.programId,
             name: pr.name,
             version: pr.version,
             totalAkts: pr.totalAkts,
@@ -71,6 +72,7 @@ export default async function CoordinatorStudentsPage() {
             programs={programs.map((p) => ({ id: p.id, name: p.name }))}
             protocols={protocols.map((pr) => ({
               id: pr.id,
+              programId: pr.programId,
               name: pr.name,
               version: pr.version,
               totalAkts: pr.totalAkts,
