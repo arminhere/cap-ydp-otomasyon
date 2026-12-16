@@ -5,6 +5,69 @@ import { logAudit } from "@/lib/audit";
 import { requireUserWithRole } from "@/lib/session";
 import { RULE_KEY_LABELS } from "@/lib/labels";
 
+async function updateProgramRuleAction(formData: FormData) {
+  "use server";
+  const actor = await requireUserWithRole(["COORDINATOR"]);
+  const ruleId = ((formData.get("ruleId") as string | null) || "").trim();
+  const val = parseFloat(formData.get("value") as string);
+  const reason =
+    ((formData.get("reason") as string | null) || "").trim() ||
+    "Senato kararı güncellemesi";
+
+  if (!ruleId || !Number.isFinite(val) || val <= 0) return;
+
+  const before = await db.programRule.findUnique({ where: { id: ruleId } });
+  if (!before) return;
+  if (before.ruleKey.includes("GANO") && val > 4) return;
+
+  // 1. Update active rule with incremented version
+  const nextVersion = (before.version ?? 1) + 1;
+  await db.programRule.update({
+    where: { id: before.id },
+    data: {
+      value: val,
+      version: nextVersion,
+      effectiveFrom: new Date(),
+    },
+  });
+
+  // 2. Persist historical version archive (Directive L61)
+  await db.programRuleHistory.create({
+    data: {
+      ruleId: before.id,
+      programId: before.programId,
+      ruleKey: before.ruleKey,
+      oldValue: before.value,
+      newValue: val,
+      version: nextVersion,
+      sourceArticle: before.sourceArticle,
+      changedBy: actor.id,
+      reason,
+    },
+  });
+
+  // 3. Log to audit trail
+  await logAudit({
+    actorId: actor.id,
+    action: "UPDATE_PROGRAM_RULE",
+    entityType: "ProgramRule",
+    entityId: before.id,
+    before: { value: before.value, version: before.version },
+    after: {
+      value: val,
+      version: nextVersion,
+      sourceArticle: before.sourceArticle,
+      reason,
+    },
+  });
+
+  revalidatePath("/koordinator/ayarlar");
+  revalidatePath("/koordinator");
+  revalidatePath("/bolum-baskani/genel-bakis");
+  revalidatePath("/ogrenci/ilerleme");
+  revalidatePath("/yonergeler");
+}
+
 export default async function CoordinatorSettingsPage() {
   const rules = await db.programRule.findMany({
     include: { program: true },
@@ -54,59 +117,10 @@ export default async function CoordinatorSettingsPage() {
               </div>
 
               <form
-                action={async (formData) => {
-                  "use server";
-                  const actor = await requireUserWithRole(["COORDINATOR"]);
-                  const val = parseFloat(formData.get("value") as string);
-                  const reason = (formData.get("reason") as string) || "Senato kararı güncellemesi";
-                  if (!Number.isFinite(val) || val <= 0) return;
-                  if (rule.ruleKey.includes("GANO") && val > 4) return;
-
-                  const before = await db.programRule.findUnique({ where: { id: rule.id } });
-                  if (!before) return;
-
-                  // 1. Update active rule with incremented version
-                  const nextVersion = (before.version ?? 1) + 1;
-                  await db.programRule.update({
-                    where: { id: rule.id },
-                    data: {
-                      value: val,
-                      version: nextVersion,
-                      effectiveFrom: new Date(),
-                    },
-                  });
-
-                  // 2. Persist historical version archive (Directive L61)
-                  await db.programRuleHistory.create({
-                    data: {
-                      ruleId: rule.id,
-                      programId: rule.programId,
-                      ruleKey: rule.ruleKey,
-                      oldValue: before.value,
-                      newValue: val,
-                      version: nextVersion,
-                      sourceArticle: before.sourceArticle,
-                      changedBy: actor.id,
-                      reason,
-                    },
-                  });
-
-                  // 3. Log to audit trail
-                  await logAudit({
-                    actorId: actor.id,
-                    action: "UPDATE_PROGRAM_RULE",
-                    entityType: "ProgramRule",
-                    entityId: rule.id,
-                    before: { value: before.value, version: before.version },
-                    after: { value: val, version: nextVersion, sourceArticle: before.sourceArticle, reason },
-                  });
-
-                  revalidatePath("/koordinator/ayarlar");
-                  revalidatePath("/koordinator");
-                  revalidatePath("/bolum-baskani/genel-bakis");
-                }}
+                action={updateProgramRuleAction}
                 className="flex flex-col sm:flex-row items-end sm:items-center gap-2 self-end md:self-center"
               >
+                <input type="hidden" name="ruleId" value={rule.id} />
                 <input
                   type="text"
                   name="reason"
