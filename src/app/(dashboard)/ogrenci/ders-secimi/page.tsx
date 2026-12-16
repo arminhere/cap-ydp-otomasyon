@@ -76,6 +76,7 @@ export default async function StudentCourseSelectionPage() {
       akts: item.akts,
       isElectiveSlot: !item.course,
       isOverrideOnly: false,
+      recommendedSemester: item.recommendedSemester as number | null,
     }));
 
   // Append coordinator ADD overrides not already passed or in protocol
@@ -98,6 +99,7 @@ export default async function StudentCourseSelectionPage() {
         akts: ov.course.akts,
         isElectiveSlot: false,
         isOverrideOnly: true,
+        recommendedSemester: null,
       });
     }
   });
@@ -182,6 +184,7 @@ export default async function StudentCourseSelectionPage() {
         studentId={student.id}
         enrollmentId={enrollment.id}
         termId={activeTerm.id}
+        activeSemester={activeTerm.semester}
         items={availableItems}
         initialSelectedIds={initialSelectedIds}
         initialElectiveCourseMap={initialElectiveCourseMap}

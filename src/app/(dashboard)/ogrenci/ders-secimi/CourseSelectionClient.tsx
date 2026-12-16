@@ -13,6 +13,7 @@ interface ProtocolItemData {
   akts: number;
   isElectiveSlot: boolean;
   isOverrideOnly?: boolean;
+  recommendedSemester?: number | null;
 }
 
 interface CatalogCourseData {
@@ -26,6 +27,7 @@ interface Props {
   studentId: string;
   enrollmentId: string;
   termId: string;
+  activeSemester?: string;
   items: ProtocolItemData[];
   initialSelectedIds: string[];
   initialElectiveCourseMap?: Record<string, string>;
@@ -43,6 +45,7 @@ export function CourseSelectionClient({
   studentId,
   enrollmentId,
   termId,
+  activeSemester = "GUZ",
   items,
   initialSelectedIds,
   initialElectiveCourseMap,
@@ -65,8 +68,28 @@ export function CourseSelectionClient({
   const [isErrorMsg, setIsErrorMsg] = useState(false);
 
   const [catalogQuery, setCatalogQuery] = useState("");
+  const [semesterFilter, setSemesterFilter] = useState<"ALL" | "ACTIVE">("ALL");
   const [requestStatusMsg, setRequestStatusMsg] = useState<string | null>(null);
   const [requestingCourseId, setRequestingCourseId] = useState<string | null>(null);
+
+  const isMatchingActiveSemester = (sem?: number | null) => {
+    if (!sem) return false;
+    return activeSemester === "GUZ" ? sem % 2 === 1 : sem % 2 === 0;
+  };
+
+  const visibleItems =
+    semesterFilter === "ALL"
+      ? items
+      : items.filter(
+          (item) =>
+            isMatchingActiveSemester(item.recommendedSemester) ||
+            item.isOverrideOnly ||
+            selectedIds.has(item.id)
+        );
+
+  const matchingCount = items.filter((item) =>
+    isMatchingActiveSemester(item.recommendedSemester)
+  ).length;
 
   const excludedSet = new Set(excludedElectiveCourseIds || []);
   const electiveOptions = catalogCourses.filter((c) => !excludedSet.has(c.id));
@@ -228,6 +251,37 @@ export function CourseSelectionClient({
           </div>
         )}
 
+        {/* Semester Filter Bar */}
+        <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs">
+          <span className="text-slate-600 font-medium">
+            Görünüm Filtresi:
+          </span>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setSemesterFilter("ALL")}
+              className={`px-3 py-1 rounded-md font-semibold transition border ${
+                semesterFilter === "ALL"
+                  ? "bg-selcuk-blue text-white border-selcuk-blue shadow-sm"
+                  : "bg-white text-slate-700 border-slate-300 hover:bg-slate-100"
+              }`}
+            >
+              Tüm Kalan Dersler ({items.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setSemesterFilter("ACTIVE")}
+              className={`px-3 py-1 rounded-md font-semibold transition border ${
+                semesterFilter === "ACTIVE"
+                  ? "bg-blue-600 text-white border-blue-600 shadow-sm"
+                  : "bg-white text-slate-700 border-slate-300 hover:bg-slate-100"
+              }`}
+            >
+              Sadece {activeSemester === "GUZ" ? "Güz (1, 3, 5, 7. YY)" : "Bahar (2, 4, 6, 8. YY)"} ({matchingCount})
+            </button>
+          </div>
+        </div>
+
         {/* Main Protocol Selection Table */}
         <div className="bg-white rounded-lg border border-slate-200 overflow-hidden">
           <div className="overflow-x-auto">
@@ -237,12 +291,14 @@ export function CourseSelectionClient({
                   <th className="py-3 px-4 w-12 text-center"></th>
                   <th className="py-3 px-4 font-semibold text-slate-900 w-36">Ders kodu</th>
                   <th className="py-3 px-4 font-semibold text-slate-900">Ders adı / Seçmeli Ders</th>
+                  <th className="py-3 px-4 font-semibold text-slate-900 w-36">Önerilen Yarıyıl</th>
                   <th className="py-3 px-4 font-semibold text-slate-900 w-24">AKTS</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {items.map((item) => {
+                {visibleItems.map((item) => {
                   const checked = selectedIds.has(item.id);
+                  const matchesActive = isMatchingActiveSemester(item.recommendedSemester);
                   return (
                     <tr
                       key={item.id}
@@ -276,7 +332,7 @@ export function CourseSelectionClient({
                           >
                             <select
                               value={electiveCourseMap[item.id] || ""}
-                              disabled={isApproved}
+                              disabled={isApproved || !canSubmit}
                               onChange={(e) => handleElectiveSelect(item.id, e.target.value)}
                               className="w-full max-w-md px-2.5 py-1.5 text-xs border border-slate-300 rounded-md bg-white text-slate-800 outline-none focus:ring-1 focus:ring-blue-600 disabled:opacity-50"
                             >
@@ -288,6 +344,23 @@ export function CourseSelectionClient({
                               ))}
                             </select>
                           </div>
+                        )}
+                      </td>
+                      <td className="py-3 px-4 text-xs">
+                        {item.recommendedSemester ? (
+                          <span
+                            className={`inline-block px-2 py-0.5 rounded font-semibold border whitespace-nowrap ${
+                              matchesActive
+                                ? "bg-blue-50 text-blue-700 border-blue-200"
+                                : "bg-slate-100 text-slate-600 border-slate-200"
+                            }`}
+                          >
+                            {item.recommendedSemester}. Yarıyıl · {item.recommendedSemester % 2 === 1 ? "Güz" : "Bahar"}
+                          </span>
+                        ) : (
+                          <span className="inline-block px-2 py-0.5 rounded font-semibold border whitespace-nowrap bg-amber-100 text-amber-800 border-amber-200">
+                            Özel İntibak
+                          </span>
                         )}
                       </td>
                       <td className="py-3 px-4 text-slate-600 font-normal">
