@@ -86,7 +86,7 @@ docker compose up --build
 
 ## 🔑 Değerlendirme ve Test Hesapları (Sentetik Veri)
 
-Canlı ve Docker ortamlarında gerçek kişilere ait veri bulunmaz. Her rol için birbirinden farklı güçlü şifreler tanımlanmıştır (güvenlik gereği şifreler istemci kodunda saklanmaz; giriş ekranındaki rol butonları yalnızca e-posta adresini doldurur):
+Canlı ve Docker ortamlarında gerçek kişilere ait veri bulunmaz. Her rol için birbirinden farklı güçlü şifreler tanımlanmıştır (giriş ekranındaki değerlendirme rolü kısayolları yalnızca sentetik test hesaplarının e-posta ve şifre alanlarını hızlıca doldurur):
 
 | Rol | E-posta | Şifre | Yetki Kapsamı |
 | :--- | :--- | :--- | :--- |
