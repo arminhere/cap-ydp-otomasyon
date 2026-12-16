@@ -21,6 +21,7 @@ import {
   KeyRound,
   UploadCloud,
   RotateCcw,
+  Save,
 } from "lucide-react";
 
 interface DepartmentOption {
@@ -1060,5 +1061,191 @@ export function StudentProfileForm({
         </button>
       </div>
     </form>
+  );
+}
+
+interface RuleConfirmationSummary {
+  ruleLabel: string;
+  oldValue: number;
+  newValue: number;
+  version: number;
+  sourceArticle: string;
+  reason: string;
+}
+
+export function ProgramRuleUpdateForm({
+  ruleId,
+  ruleKey,
+  defaultValue,
+  onUpdate,
+}: {
+  ruleId: string;
+  ruleKey: string;
+  defaultValue: number;
+  onUpdate: (formData: FormData) => Promise<{
+    success?: boolean;
+    error?: string;
+    ruleLabel?: string;
+    oldValue?: number;
+    newValue?: number;
+    version?: number;
+    sourceArticle?: string;
+    reason?: string;
+  }>;
+}) {
+  const router = useRouter();
+  const reasonRef = useRef<HTMLInputElement>(null);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [confirmed, setConfirmed] = useState<RuleConfirmationSummary | null>(null);
+
+  const handleSubmit = async (formData: FormData) => {
+    setPending(true);
+    setError(null);
+    try {
+      const res = await onUpdate(formData);
+      if (res?.error) {
+        setError(res.error);
+      } else if (res?.success) {
+        if (reasonRef.current) reasonRef.current.value = "";
+        setConfirmed({
+          ruleLabel: res.ruleLabel || ruleKey,
+          oldValue: res.oldValue ?? defaultValue,
+          newValue: res.newValue ?? defaultValue,
+          version: res.version ?? 1,
+          sourceArticle: res.sourceArticle || "-",
+          reason: res.reason || "Senato kararı güncellemesi",
+        });
+        router.refresh();
+      }
+    } catch {
+      setError("Kural güncellenirken beklenmeyen bir hata oluştu.");
+    } finally {
+      setPending(false);
+    }
+  };
+
+  return (
+    <div className="space-y-2 self-end md:self-center">
+      <form
+        action={handleSubmit}
+        className="flex flex-col sm:flex-row items-end sm:items-center gap-2"
+      >
+        <input type="hidden" name="ruleId" value={ruleId} />
+        <input
+          ref={reasonRef}
+          type="text"
+          name="reason"
+          aria-label="Değişiklik gerekçesi"
+          placeholder="Değişiklik gerekçesi..."
+          className="w-44 px-2.5 py-1.5 border border-slate-300 rounded text-xs outline-none focus:ring-1 focus:ring-blue-600"
+        />
+        <div className="flex items-center gap-2">
+          <input
+            type="number"
+            step="0.01"
+            min="0.01"
+            max={ruleKey.includes("GANO") ? 4 : 300}
+            name="value"
+            aria-label="Kural eşik değeri"
+            defaultValue={defaultValue}
+            required
+            className="w-20 px-2.5 py-1.5 border border-slate-300 rounded text-sm text-center font-bold text-blue-900 outline-none focus:ring-2 focus:ring-blue-600"
+          />
+          <button
+            type="submit"
+            disabled={pending}
+            className="px-3.5 py-1.5 bg-blue-700 hover:bg-blue-800 disabled:opacity-50 text-white rounded text-xs font-semibold flex items-center gap-1 transition"
+          >
+            {pending ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <Save className="w-3.5 h-3.5" />
+            )}
+            {pending ? "Kaydediliyor..." : "Güncelle"}
+          </button>
+        </div>
+      </form>
+
+      {error && (
+        <div className="p-2 rounded bg-red-50 border border-red-200 text-red-700 text-xs flex items-center gap-1.5">
+          <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
+
+      {confirmed && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby={`rule-confirm-title-${ruleId}`}
+          onClick={() => setConfirmed(null)}
+          className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-xl shadow-2xl max-w-md w-full p-6 border border-slate-200 border-t-4 border-t-emerald-500 space-y-4"
+          >
+            <div className="flex items-start gap-3">
+              <div className="p-2 rounded-full bg-emerald-100 text-emerald-700 shrink-0">
+                <CheckCircle2 className="w-6 h-6" />
+              </div>
+              <div>
+                <h3
+                  id={`rule-confirm-title-${ruleId}`}
+                  className="text-base font-bold text-slate-900"
+                >
+                  Yönerge Kuralı Güncellendi
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Değişiklik tarihsel sürüm arşivine ve denetim kütüğüne kaydedildi.
+                </p>
+              </div>
+            </div>
+
+            <div className="bg-slate-50 rounded-lg border border-slate-200 p-3.5 space-y-2 text-xs">
+              <div className="flex justify-between gap-2">
+                <span className="text-slate-500 font-medium">Kural:</span>
+                <span className="font-semibold text-slate-900 text-right">
+                  {confirmed.ruleLabel}
+                </span>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span className="text-slate-500 font-medium">Değişiklik:</span>
+                <span className="font-mono font-bold text-emerald-700">
+                  {confirmed.oldValue.toFixed(2)} → {confirmed.newValue.toFixed(2)}
+                </span>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span className="text-slate-500 font-medium">Yeni Sürüm:</span>
+                <span className="font-bold text-blue-800">
+                  Sürüm v{confirmed.version}
+                </span>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span className="text-slate-500 font-medium">Madde:</span>
+                <span className="font-semibold text-purple-700">
+                  {confirmed.sourceArticle}
+                </span>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span className="text-slate-500 font-medium">Gerekçe:</span>
+                <span className="text-slate-800 text-right">{confirmed.reason}</span>
+              </div>
+            </div>
+
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => setConfirmed(null)}
+                className="px-5 py-2 bg-selcuk-blue hover:bg-[#13385f] text-white rounded-lg text-xs font-semibold transition shadow-sm"
+              >
+                Tamam
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }

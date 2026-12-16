@@ -1,11 +1,25 @@
 import { db } from "@/lib/db";
-import { Settings, Shield, Save, History } from "lucide-react";
+import { Settings, Shield, History } from "lucide-react";
 import { revalidatePath } from "next/cache";
 import { logAudit } from "@/lib/audit";
 import { requireUserWithRole } from "@/lib/session";
 import { RULE_KEY_LABELS } from "@/lib/labels";
+import { ProgramRuleUpdateForm } from "@/components/ActionFeedbackForms";
 
-async function updateProgramRuleAction(formData: FormData) {
+type ProgramRuleUpdateResult = {
+  success?: boolean;
+  error?: string;
+  ruleLabel?: string;
+  oldValue?: number;
+  newValue?: number;
+  version?: number;
+  sourceArticle?: string;
+  reason?: string;
+};
+
+async function updateProgramRuleAction(
+  formData: FormData
+): Promise<ProgramRuleUpdateResult> {
   "use server";
   const actor = await requireUserWithRole(["COORDINATOR"]);
   const ruleId = ((formData.get("ruleId") as string | null) || "").trim();
@@ -14,11 +28,17 @@ async function updateProgramRuleAction(formData: FormData) {
     ((formData.get("reason") as string | null) || "").trim() ||
     "Senato kararı güncellemesi";
 
-  if (!ruleId || !Number.isFinite(val) || val <= 0) return;
+  if (!ruleId || !Number.isFinite(val) || val <= 0) {
+    return { error: "Lütfen 0'dan büyük geçerli bir sayısal değer giriniz." };
+  }
 
   const before = await db.programRule.findUnique({ where: { id: ruleId } });
-  if (!before) return;
-  if (before.ruleKey.includes("GANO") && val > 4) return;
+  if (!before) {
+    return { error: "Güncellenecek kural kaydı bulunamadı." };
+  }
+  if (before.ruleKey.includes("GANO") && val > 4) {
+    return { error: "GANO kuralları 4.00'ten büyük olamaz." };
+  }
 
   // 1. Update active rule with incremented version
   const nextVersion = (before.version ?? 1) + 1;
@@ -66,6 +86,16 @@ async function updateProgramRuleAction(formData: FormData) {
   revalidatePath("/bolum-baskani/genel-bakis");
   revalidatePath("/ogrenci/ilerleme");
   revalidatePath("/yonergeler");
+
+  return {
+    success: true,
+    ruleLabel: RULE_KEY_LABELS[before.ruleKey] || before.description,
+    oldValue: before.value,
+    newValue: val,
+    version: nextVersion,
+    sourceArticle: before.sourceArticle,
+    reason,
+  };
 }
 
 export default async function CoordinatorSettingsPage() {
@@ -116,36 +146,12 @@ export default async function CoordinatorSettingsPage() {
                 </div>
               </div>
 
-              <form
-                action={updateProgramRuleAction}
-                className="flex flex-col sm:flex-row items-end sm:items-center gap-2 self-end md:self-center"
-              >
-                <input type="hidden" name="ruleId" value={rule.id} />
-                <input
-                  type="text"
-                  name="reason"
-                  placeholder="Değişiklik gerekçesi..."
-                  className="w-44 px-2.5 py-1.5 border border-slate-300 rounded text-xs outline-none focus:ring-1 focus:ring-blue-600"
-                />
-                <div className="flex items-center gap-2">
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0.01"
-                    max={rule.ruleKey.includes("GANO") ? 4 : 300}
-                    name="value"
-                    defaultValue={Number(rule.value.toFixed(2))}
-                    required
-                    className="w-20 px-2.5 py-1.5 border border-slate-300 rounded text-sm text-center font-bold text-blue-900 outline-none focus:ring-2 focus:ring-blue-600"
-                  />
-                  <button
-                    type="submit"
-                    className="px-3.5 py-1.5 bg-blue-700 hover:bg-blue-800 text-white rounded text-xs font-semibold flex items-center gap-1 transition"
-                  >
-                    <Save className="w-3.5 h-3.5" /> Güncelle
-                  </button>
-                </div>
-              </form>
+              <ProgramRuleUpdateForm
+                ruleId={rule.id}
+                ruleKey={rule.ruleKey}
+                defaultValue={Number(rule.value.toFixed(2))}
+                onUpdate={updateProgramRuleAction}
+              />
             </div>
           ))}
         </div>
