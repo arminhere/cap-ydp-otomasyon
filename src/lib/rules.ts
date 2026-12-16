@@ -38,6 +38,7 @@ const DEFAULT_RULES_DETAILED: DetailedRuleMap = {
   YANDAL_REQUIRED_AKTS: { value: 30, version: 1, sourceArticle: "YDP m.5(1)(g)" },
   YANDAL_MIN_COURSES: { value: 6, version: 1, sourceArticle: "YDP m.5(1)(g)" },
   YANDAL_MAX_EXTRA_TERMS: { value: 2, version: 1, sourceArticle: "YDP m.7(9)" },
+  YANDAL_LOW_GANO_CONSECUTIVE_TERMS: { value: 2, version: 1, sourceArticle: "YDP m.7(6)" },
 };
 
 /**
@@ -104,6 +105,9 @@ export function evaluateStudentRules(
     emptyTermStreak?: number;
     mainGanoBreaches?: number;
     startedAt?: Date | string | null;
+    anaDalGraduated?: boolean;
+    updatedAt?: Date | string | null;
+    extraTermsAfterAnaDal?: number;
     program: { type: string };
     student?: {
       admissionGano?: number | null;
@@ -213,6 +217,43 @@ export function evaluateStudentRules(
     return 0;
   });
 
+  // Rule: YDP m.7(9) max extra semesters after Ana Dal graduation
+  if (!isCap && enrollment.anaDalGraduated && enrollment.status === "ACTIVE") {
+    const maxExtraTerms = Math.max(1, Math.round(rules["YANDAL_MAX_EXTRA_TERMS"] ?? 2));
+    let extraTermsUsed = 0;
+    if (typeof enrollment.extraTermsAfterAnaDal === "number") {
+      extraTermsUsed = Math.max(0, enrollment.extraTermsAfterAnaDal);
+    } else if (enrollment.updatedAt) {
+      const gradMs = new Date(enrollment.updatedAt).getTime();
+      if (!Number.isNaN(gradMs)) {
+        extraTermsUsed = orderedStatuses.filter((st) => {
+          const stMs = st.term?.startDate ? new Date(st.term.startDate).getTime() : 0;
+          return stMs > gradMs;
+        }).length;
+      }
+    }
+
+    if (extraTermsUsed > maxExtraTerms) {
+      alerts.push({
+        level: "Kırmızı",
+        text: `Ana dal mezuniyeti sonrası Yan Dal tamamlama ek süresi (${maxExtraTerms} yarıyıl) aşılmıştır (${extraTermsUsed} ek yarıyıl). İlişik kesme değerlendirmesi gerekir.`,
+        sourceArticle: "YDP m.7(9)",
+      });
+    } else if (extraTermsUsed >= maxExtraTerms) {
+      alerts.push({
+        level: "Sarı",
+        text: `Ana dal mezuniyeti sonrası Yan Dal tamamlama ek süresi sınırına (${extraTermsUsed}/${maxExtraTerms} yarıyıl) ulaşıldı.`,
+        sourceArticle: "YDP m.7(9)",
+      });
+    } else {
+      alerts.push({
+        level: "Sarı",
+        text: `Ana daldan mezun olan öğrencinin Yan Dal programını tamamlamak için en fazla ${maxExtraTerms} ek yarıyıl hakkı bulunmaktadır.`,
+        sourceArticle: "YDP m.7(9)",
+      });
+    }
+  }
+
   // GPA Evaluations using coordinator-verified academic term records
   const latestStatus = orderedStatuses[0];
   if (latestStatus) {
@@ -244,10 +285,10 @@ export function evaluateStudentRules(
             text: `Ana dal GANO ${dismissalThreshold.toFixed(2)} devam/mezuniyet barajının altında (${mainGano.toFixed(2)}). Tekrarı halinde kayıt silme koşulu oluşur.`,
             sourceArticle: "ÇAP m.8(c) / m.9(e)",
           });
-        } else if (mainGano < warningThreshold + warningMargin) {
+        } else if (warningMargin > 0 && mainGano < dismissalThreshold + warningMargin) {
           alerts.push({
             level: "Sarı",
-            text: `Ana dal GANO uyarı eşiğine yakın (${mainGano.toFixed(2)} / ${warningThreshold.toFixed(2)}).`,
+            text: `Ana dal GANO mezuniyet/devam eşiğine yakın (${mainGano.toFixed(2)} / ${dismissalThreshold.toFixed(2)}).`,
             sourceArticle: "ÇAP m.9(e)",
           });
         }
@@ -266,14 +307,25 @@ export function evaluateStudentRules(
       }
 
       if (isValidGano(programGano) && programGano < ydpProgDismissal) {
-        const prevStatus = orderedStatuses[1];
-        if (
-          isValidGano(prevStatus?.programGano) &&
-          prevStatus.programGano < ydpProgDismissal
-        ) {
+        const ydpConsecutiveLimit = Math.max(
+          1,
+          Math.round(rules["YANDAL_LOW_GANO_CONSECUTIVE_TERMS"] ?? 2)
+        );
+        let consecutiveLowProgTerms = 0;
+        for (const st of orderedStatuses) {
+          if (isValidGano(st.programGano) && st.programGano < ydpProgDismissal) {
+            consecutiveLowProgTerms++;
+          } else {
+            break;
+          }
+        }
+
+        if (consecutiveLowProgTerms >= ydpConsecutiveLimit) {
+          const countLabel =
+            consecutiveLowProgTerms === 2 ? "iki" : String(consecutiveLowProgTerms);
           alerts.push({
             level: "Kırmızı",
-            text: `Yan dal GANO üst üste iki dönem ${ydpProgDismissal.toFixed(2)} altına düştü (${programGano.toFixed(2)}). Kayıt silme koşulu oluştu.`,
+            text: `Yan dal GANO üst üste ${countLabel} dönem ${ydpProgDismissal.toFixed(2)} altına düştü (${programGano.toFixed(2)}). Kayıt silme koşulu oluştu.`,
             sourceArticle: "YDP m.7(6)",
           });
         } else {
@@ -300,14 +352,14 @@ export async function computeAndSyncEmptyTermStreak(enrollmentId: string): Promi
     include: {
       attempts: {
         where: { status: { not: "WITHDRAWN" } },
-        select: { termId: true },
+        select: { termId: true, term: { select: { startDate: true } } },
       },
       selectionRequests: {
         where: { status: "APPROVED" },
-        select: { termId: true },
+        select: { termId: true, term: { select: { startDate: true } } },
       },
       termStatuses: {
-        include: { term: { select: { startDate: true } } },
+        select: { termId: true, term: { select: { startDate: true } } },
       },
     },
   });
@@ -328,9 +380,33 @@ export async function computeAndSyncEmptyTermStreak(enrollmentId: string): Promi
     ...enrollment.attempts.map((a) => a.termId),
     ...enrollment.selectionRequests.map((r) => r.termId),
   ]);
+  const statusTermIds = new Set<string>(enrollment.termStatuses.map((s) => s.termId));
+
+  // Earliest term relevant to this student: enrollment start date or earliest recorded term activity
+  let earliestMs = enrollment.startedAt ? new Date(enrollment.startedAt).getTime() : Number.MAX_SAFE_INTEGER;
+  for (const d of [
+    ...enrollment.attempts.map((a) => a.term.startDate),
+    ...enrollment.selectionRequests.map((r) => r.term.startDate),
+    ...enrollment.termStatuses.map((s) => s.term.startDate),
+  ]) {
+    const ms = new Date(d).getTime();
+    if (!Number.isNaN(ms) && ms < earliestMs) {
+      earliestMs = ms;
+    }
+  }
+
+  const relevantTerms = activeTerms.filter((t) => {
+    if (enrolledTermIds.has(t.id) || statusTermIds.has(t.id)) return true;
+    if (t.isCurrent) return true;
+    if (earliestMs === Number.MAX_SAFE_INTEGER) return true;
+    return (
+      new Date(t.startDate).getTime() >= earliestMs ||
+      new Date(t.selectionCloseAt).getTime() >= earliestMs
+    );
+  });
 
   let streak = 0;
-  for (const term of activeTerms) {
+  for (const term of relevantTerms) {
     if (enrolledTermIds.has(term.id)) {
       break;
     }

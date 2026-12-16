@@ -37,10 +37,16 @@ function sanitize(obj: Record<string, any> | null | undefined): string | null {
  */
 export async function logAudit(params: CreateAuditLogParams) {
   try {
-    const headersList = headers();
-    const forwardedFor = headersList.get("x-forwarded-for");
-    const ipAddress = forwardedFor ? forwardedFor.split(",")[0].trim() : "127.0.0.1";
-    const userAgent = headersList.get("user-agent") ?? "unknown";
+    let ipAddress = "127.0.0.1";
+    let userAgent = "server";
+    try {
+      const headersList = headers();
+      const forwardedFor = headersList.get("x-forwarded-for");
+      ipAddress = forwardedFor ? forwardedFor.split(",")[0].trim() : "127.0.0.1";
+      userAgent = headersList.get("user-agent") ?? "unknown";
+    } catch {
+      // Outside Next.js request scope (e.g. unit tests / background scripts)
+    }
 
     await db.auditLog.create({
       data: {

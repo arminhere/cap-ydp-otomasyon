@@ -102,25 +102,45 @@ export default async function StudentProgressPage() {
     (a) => a.status === "PASSED" || a.status === "EXEMPT"
   );
   const completedCourseIds = new Set(passedOrExemptAttempts.map((a) => a.courseId));
-  const completedProtocolItemIds = new Set(passedOrExemptAttempts.map((a) => a.protocolItemId));
-
-  const activeProtocolItems = enrollment.protocol.items.filter(
-    (item) => !(item.course && latestOverrideByCourse.get(item.course.id)?.action === "REMOVE")
+  const completedProtocolItemIds = new Set(
+    passedOrExemptAttempts
+      .map((a) => a.protocolItemId)
+      .filter((id): id is string => Boolean(id))
   );
 
-  const protocolPassedAkts = activeProtocolItems
-    .filter(
-      (item) =>
-        (item.course && completedCourseIds.has(item.course.id)) ||
-        completedProtocolItemIds.has(item.id)
-    )
+  const isCompletedProtocolItem = (item: (typeof enrollment.protocol.items)[number]) =>
+    Boolean((item.course && completedCourseIds.has(item.course.id)) || completedProtocolItemIds.has(item.id));
+
+  const activeProtocolItems = enrollment.protocol.items.filter(
+    (item) =>
+      isCompletedProtocolItem(item) ||
+      !(item.course && latestOverrideByCourse.get(item.course.id)?.action === "REMOVE")
+  );
+
+  const protocolPassedAkts = enrollment.protocol.items
+    .filter((item) => isCompletedProtocolItem(item))
     .reduce((sum, item) => sum + item.akts, 0);
 
   const overridePassedAkts = addedOverrides
     .filter((ov) => completedCourseIds.has(ov.course.id))
     .reduce((sum, ov) => sum + ov.course.akts, 0);
 
-  const passedAkts = protocolPassedAkts + overridePassedAkts;
+  const addedOverrideCourseIds = new Set(addedOverrides.map((ov) => ov.course.id));
+  const extraElectiveSeen = new Set<string>();
+  let extraElectivePassedAkts = 0;
+  for (const att of passedOrExemptAttempts) {
+    if (
+      !att.protocolItemId &&
+      !protocolCourseIds.has(att.courseId) &&
+      !addedOverrideCourseIds.has(att.courseId) &&
+      !extraElectiveSeen.has(att.courseId)
+    ) {
+      extraElectiveSeen.add(att.courseId);
+      extraElectivePassedAkts += att.course?.akts || 0;
+    }
+  }
+
+  const passedAkts = protocolPassedAkts + overridePassedAkts + extraElectivePassedAkts;
 
   const isYandal = enrollment.program.type === "YANDAL";
   const rules = await getProgramRules(isYandal ? "YANDAL" : "CAP");
@@ -141,11 +161,18 @@ export default async function StudentProgressPage() {
 
   const activeProtocolAkts = activeProtocolItems.reduce((sum, item) => sum + item.akts, 0);
   const overrideAddedAkts = addedOverrides.reduce((sum, ov) => sum + ov.course.akts, 0);
+  const capRequiredAkts = rules.CAP_REQUIRED_AKTS ?? enrollment.protocol.totalAkts;
+  const overrideDelta =
+    enrollment.courseOverrides.length > 0
+      ? activeProtocolAkts + overrideAddedAkts - enrollment.protocol.totalAkts
+      : 0;
   const poolTotalAkts =
     enrollment.courseOverrides.length > 0
       ? activeProtocolAkts + overrideAddedAkts
       : enrollment.protocol.totalAkts;
-  const totalRequiredAkts = isYandal ? ydpRequiredAkts : poolTotalAkts;
+  const totalRequiredAkts = isYandal
+    ? ydpRequiredAkts
+    : Math.max(0, capRequiredAkts + overrideDelta);
 
   const remainingAkts = Math.max(0, totalRequiredAkts - passedAkts);
 
@@ -158,7 +185,7 @@ export default async function StudentProgressPage() {
     orderBy: { uploadedAt: "desc" },
   });
 
-  const statusLabel = formatEnrollmentStatus(enrollment.status);
+  const statusLabel = formatEnrollmentStatus(enrollment.status, enrollment.program.type);
 
   const protocolFootnotes = Array.from(
     new Set(
@@ -278,11 +305,14 @@ export default async function StudentProgressPage() {
                 );
                 const nonWithdrawnAttempts = courseAttempts.filter((a) => a.status !== "WITHDRAWN");
                 const latestAttempt = nonWithdrawnAttempts[0];
+                const isPassedOrExempt =
+                  latestAttempt?.status === "PASSED" || latestAttempt?.status === "EXEMPT";
+                const showAsRemoved = isRemovedByOverride && !isPassedOrExempt;
 
                 let pillText = "Henüz alınmadı";
                 let letterGradeText = "—";
 
-                if (isRemovedByOverride) {
+                if (showAsRemoved) {
                   pillText = "Çıkarıldı (İntibak)";
                 } else if (latestAttempt && latestAttempt.status !== "ENROLLED") {
                   letterGradeText = latestAttempt.letterGrade || "—";
@@ -304,7 +334,7 @@ export default async function StudentProgressPage() {
                 return (
                   <tr
                     key={item.id}
-                    className={`transition ${isRemovedByOverride ? "bg-slate-50/70 opacity-60" : "hover:bg-slate-50/70"}`}
+                    className={`transition ${showAsRemoved ? "bg-slate-50/70 opacity-60" : "hover:bg-slate-50/70"}`}
                   >
                     <td className="py-3 px-4 text-slate-800 font-mono text-xs">
                       {courseCode || latestAttempt?.course.code || "SEÇMELİ"}
@@ -535,7 +565,7 @@ export default async function StudentProgressPage() {
           href={form01Doc ? `/api/documents/${form01Doc.id}/download` : "/ogrenci/ders-secimi"}
           className="text-blue-600 hover:text-blue-800 hover:underline font-medium"
         >
-          FORM01 indir
+          {isYandal ? "Yan Dal Ders Kayıt Formunu İndir" : "FORM01 indir"}
         </Link>
       </div>
     </div>

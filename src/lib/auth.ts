@@ -102,7 +102,19 @@ export function verifySession(token: string): SessionUser | null {
 export async function authenticateUser(
   email: string,
   pass: string
-): Promise<{ success: boolean; user?: SessionUser; error?: string }> {
+): Promise<{
+  success: boolean;
+  user?: SessionUser;
+  error?: string;
+  auditEvent?: {
+    actorId: string;
+    action: string;
+    entityType: string;
+    entityId: string;
+    before?: Record<string, any>;
+    after?: Record<string, any>;
+  };
+}> {
   const normalizedEmail = email.trim().toLowerCase();
 
   const user = await db.user.findUnique({
@@ -146,7 +158,21 @@ export async function authenticateUser(
       },
     });
 
-    return { success: false, error: genericError };
+    return {
+      success: false,
+      error: genericError,
+      auditEvent: {
+        actorId: user.id,
+        action: lockDate ? "ACCOUNT_LOCKED" : "LOGIN_FAILED",
+        entityType: "User",
+        entityId: user.id,
+        before: { failedLoginCount: user.failedLoginCount },
+        after: {
+          failedLoginCount: updatedFailedCount,
+          lockedUntil: lockDate ? lockDate.toISOString() : null,
+        },
+      },
+    };
   }
 
   // Disabled accounts cannot log in (checked after password verify to avoid user enumeration)

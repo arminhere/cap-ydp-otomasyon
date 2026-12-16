@@ -7,6 +7,7 @@ import { requireUserWithRole, getCurrentUser } from "@/lib/session";
 import { generateForm01Docx } from "@/lib/docx";
 import { logAudit } from "@/lib/audit";
 import { formatSemester } from "@/lib/labels";
+import { computeAndSyncEmptyTermStreak } from "@/lib/rules";
 
 export async function submitCourseSelectionAction(
   enrollmentId: string,
@@ -29,7 +30,7 @@ export async function submitCourseSelectionAction(
       student: true,
       attempts: {
         where: { status: { in: ["PASSED", "EXEMPT"] } },
-        select: { courseId: true },
+        select: { courseId: true, protocolItemId: true },
       },
       courseOverrides: {
         include: { course: true },
@@ -68,7 +69,7 @@ export async function submitCourseSelectionAction(
   // Latest overrides per course
   const latestOverrideByCourse = new Map<
     string,
-    { action: string; course: { id: string; akts: number; isActive: boolean } }
+    { action: string; course: { id: string; code: string; akts: number; isActive: boolean } }
   >();
   for (const ov of enrollment.courseOverrides) {
     latestOverrideByCourse.set(ov.courseId, {
@@ -78,6 +79,11 @@ export async function submitCourseSelectionAction(
   }
 
   const completedCourseIds = new Set(enrollment.attempts.map((a) => a.courseId));
+  const completedProtocolItemIds = new Set(
+    enrollment.attempts
+      .map((a) => a.protocolItemId)
+      .filter((id): id is string => Boolean(id))
+  );
 
   const overrideSelectedCourseIds = uniqueSelectedIds
     .filter((id) => id.startsWith("override-"))
@@ -105,6 +111,7 @@ export async function submitCourseSelectionAction(
   const resolvedItems: Array<{
     protocolItemId: string | null;
     courseId: string;
+    courseCode: string | null;
     akts: number;
   }> = [];
   const chosenElectiveCourseIds: string[] = [];
@@ -119,6 +126,9 @@ export async function submitCourseSelectionAction(
     if (item.course && latestOverrideByCourse.get(item.course.id)?.action === "REMOVE") {
       return { error: "Koordinatör tarafından müfredatınızdan çıkarılan ders seçilemez." };
     }
+    if (completedProtocolItemIds.has(item.id)) {
+      return { error: "Daha önce tamamlanan veya muaf olunan bir seçmeli ders yuvası tekrar seçilemez." };
+    }
     if (completedCourseIds.has(resolvedCourseId)) {
       return { error: "Daha önce geçilen veya muaf olunan bir ders tekrar seçilemez." };
     }
@@ -128,6 +138,7 @@ export async function submitCourseSelectionAction(
     resolvedItems.push({
       protocolItemId: item.id,
       courseId: resolvedCourseId,
+      courseCode: item.course?.code || null,
       akts: item.akts,
     });
   }
@@ -143,6 +154,7 @@ export async function submitCourseSelectionAction(
     resolvedItems.push({
       protocolItemId: null,
       courseId: ovCourseId,
+      courseCode: ov.course.code,
       akts: ov.course.akts,
     });
   }
@@ -160,10 +172,16 @@ export async function submitCourseSelectionAction(
         id: { in: chosenElectiveCourseIds },
         isActive: true,
       },
-      select: { id: true },
+      select: { id: true, code: true },
     });
     if (validCatalogCourses.length !== new Set(chosenElectiveCourseIds).size) {
       return { error: "Seçilen seçmeli derslerden biri aktif ders kataloğunda bulunamadı." };
+    }
+    const catalogCodeById = new Map(validCatalogCourses.map((c) => [c.id, c.code]));
+    for (const item of resolvedItems) {
+      if (!item.courseCode) {
+        item.courseCode = catalogCodeById.get(item.courseId) || item.courseId;
+      }
     }
   }
 
@@ -175,43 +193,45 @@ export async function submitCourseSelectionAction(
   const latestRequest = await db.courseSelectionRequest.findFirst({
     where: { enrollmentId, termId },
     orderBy: { createdAt: "desc" },
+    include: {
+      items: {
+        include: {
+          course: { select: { code: true } },
+        },
+      },
+    },
   });
 
   if (latestRequest && latestRequest.status === "APPROVED") {
     return { error: "Onaylanmış bir ders seçimi değiştirilemez veya yeniden gönderilemez." };
   }
 
-  // Soft-delete / immutability rule: Never delete items from REJECTED or CANCELLED requests;
-  // only update an in-flight DRAFT/SUBMITTED request, or create a brand-new revision row.
-  const canUpdateInPlace =
+  // Soft-delete / immutability rule: Never physically delete CourseSelectionItem rows;
+  // retire any prior DRAFT/SUBMITTED revision as CANCELLED and create a new revision row.
+  const canSupersedeInFlight =
     latestRequest &&
     (latestRequest.status === "DRAFT" || latestRequest.status === "SUBMITTED");
 
   const request = await db.$transaction(async (tx) => {
-    let req;
-    if (canUpdateInPlace && latestRequest) {
-      await tx.courseSelectionItem.deleteMany({
-        where: { requestId: latestRequest.id },
-      });
-      req = await tx.courseSelectionRequest.update({
+    if (canSupersedeInFlight && latestRequest) {
+      await tx.courseSelectionRequest.update({
         where: { id: latestRequest.id },
         data: {
-          status: nextStatus,
-          totalAkts,
-          submittedAt: isDraft ? null : new Date(),
-        },
-      });
-    } else {
-      req = await tx.courseSelectionRequest.create({
-        data: {
-          enrollmentId,
-          termId,
-          status: nextStatus,
-          totalAkts,
-          submittedAt: isDraft ? null : new Date(),
+          status: "CANCELLED",
+          decisionNote: "Öğrenci tarafından yeni ders seçimi revizyonu ile güncellendi.",
         },
       });
     }
+
+    const req = await tx.courseSelectionRequest.create({
+      data: {
+        enrollmentId,
+        termId,
+        status: nextStatus,
+        totalAkts,
+        submittedAt: isDraft ? null : new Date(),
+      },
+    });
 
     for (const item of resolvedItems) {
       await tx.courseSelectionItem.create({
@@ -231,8 +251,20 @@ export async function submitCourseSelectionAction(
     action: isDraft ? "SAVE_COURSE_SELECTION_DRAFT" : "SUBMIT_COURSE_SELECTION",
     entityType: "CourseSelectionRequest",
     entityId: request.id,
-    before: latestRequest ? { status: latestRequest.status } : null,
-    after: { status: nextStatus, totalAkts, courseCount: resolvedItems.length },
+    before: latestRequest
+      ? {
+          previousRequestId: latestRequest.id,
+          status: latestRequest.status,
+          totalAkts: latestRequest.totalAkts,
+          courses: latestRequest.items.map((i) => i.course.code),
+        }
+      : null,
+    after: {
+      status: nextStatus,
+      totalAkts,
+      courseCount: resolvedItems.length,
+      courses: resolvedItems.map((r) => r.courseCode || r.courseId),
+    },
   });
 
   revalidatePath("/ogrenci/ders-secimi");
@@ -266,7 +298,7 @@ export async function approveCourseSelectionAction(requestId: string) {
   }
 
   if (request.status !== "SUBMITTED") {
-    return { error: "Yalnızca onay bekleyen (SUBMITTED) ders seçimleri onaylanabilir." };
+    return { error: "Yalnızca onay bekleyen ders seçimleri onaylanabilir." };
   }
 
   const student = request.enrollment.student;
@@ -295,7 +327,7 @@ export async function approveCourseSelectionAction(requestId: string) {
 
   const realSha256 = crypto.createHash("sha256").update(docxBuffer).digest("hex");
 
-  await db.$transaction(async (tx) => {
+  const generatedDocId = await db.$transaction(async (tx) => {
     // 1. Save generated document in DB with real SHA-256
     const doc = await tx.document.create({
       data: {
@@ -351,6 +383,8 @@ export async function approveCourseSelectionAction(requestId: string) {
         },
       });
     }
+
+    return doc.id;
   });
 
   await logAudit({
@@ -359,7 +393,12 @@ export async function approveCourseSelectionAction(requestId: string) {
     entityType: "CourseSelectionRequest",
     entityId: requestId,
     before: { status: request.status },
-    after: { status: "APPROVED", decidedBy: actor.id, sha256: realSha256 },
+    after: {
+      status: "APPROVED",
+      decidedBy: actor.id,
+      docId: generatedDocId,
+      sha256: realSha256,
+    },
   });
 
   revalidatePath("/koordinator/onaylar");
@@ -455,6 +494,8 @@ export async function cancelApprovedSelectionAction(requestId: string, reasonNot
       },
     });
   });
+
+  await computeAndSyncEmptyTermStreak(request.enrollmentId);
 
   await logAudit({
     actorId: actor.id,

@@ -7,7 +7,9 @@ node_modules
 .vercel
 coverage
 brain
+audit
 presentation
+scratch
 AGENTS.md
 CLAUDE.md
 *.db

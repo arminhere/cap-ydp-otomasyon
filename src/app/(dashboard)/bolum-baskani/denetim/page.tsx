@@ -2,26 +2,7 @@ import Link from "next/link";
 import { db } from "@/lib/db";
 import { requireUserWithRole } from "@/lib/session";
 import { ShieldAlert, ChevronLeft, ChevronRight } from "lucide-react";
-import { AUDIT_ACTION_LABELS, AUDIT_ENTITY_LABELS } from "@/lib/labels";
-
-function formatAuditJson(raw: string | null): string {
-  if (!raw) return "";
-  try {
-    const parsed = JSON.parse(raw);
-    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-      return Object.entries(parsed)
-        .map(([k, v]) => {
-          const val =
-            typeof v === "object" && v !== null ? JSON.stringify(v) : String(v);
-          return `${k}: ${val}`;
-        })
-        .join(" · ");
-    }
-    return JSON.stringify(parsed);
-  } catch {
-    return raw;
-  }
-}
+import { AUDIT_ACTION_LABELS, AUDIT_ENTITY_LABELS, formatAuditJson } from "@/lib/labels";
 
 export default async function DepartmentHeadAuditPage({
   searchParams,

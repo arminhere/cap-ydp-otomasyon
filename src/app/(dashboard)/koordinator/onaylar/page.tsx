@@ -1,8 +1,10 @@
 import { db } from "@/lib/db";
-import { CheckSquare, FileText, Check, X, Download, CheckCircle2, Lock } from "lucide-react";
-import { approveCourseSelectionAction, rejectCourseSelectionAction } from "@/actions/courseSelectionActions";
-import { reviewDocumentAction } from "@/actions/documentActions";
+import { CheckSquare, FileText, Download, CheckCircle2, Lock } from "lucide-react";
 import { CancelApprovedSelectionForm } from "@/components/ActionFeedbackForms";
+import {
+  CourseSelectionReviewActions,
+  DocumentReviewActions,
+} from "@/components/InteractiveActionForms";
 import { DOC_TYPE_LABELS } from "@/lib/labels";
 
 export default async function CoordinatorApprovalsPage() {
@@ -13,6 +15,7 @@ export default async function CoordinatorApprovalsPage() {
         include: {
           student: { include: { homeDepartment: true } },
           protocol: true,
+          program: true,
         },
       },
       term: true,
@@ -24,7 +27,11 @@ export default async function CoordinatorApprovalsPage() {
   });
 
   const pendingDocuments = await db.document.findMany({
-    where: { approvalStatus: "PENDING" },
+    where: {
+      approvalStatus: "PENDING",
+      documentType: { not: "MESSAGE_ATTACHMENT" },
+      NOT: { label: { startsWith: "Mesaj Eki:" } },
+    },
     include: { student: true },
     orderBy: { uploadedAt: "desc" },
   });
@@ -34,6 +41,7 @@ export default async function CoordinatorApprovalsPage() {
     include: {
       enrollment: {
         include: {
+          program: true,
           student: { include: { homeDepartment: true } },
         },
       },
@@ -92,45 +100,10 @@ export default async function CoordinatorApprovalsPage() {
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2 self-end md:self-center">
-                  <form
-                    action={async () => {
-                      "use server";
-                      await approveCourseSelectionAction(req.id);
-                    }}
-                  >
-                    <button
-                      type="submit"
-                      className="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold flex items-center gap-1 transition"
-                    >
-                      <Check className="w-4 h-4" /> Onayla ve FORM01 Üret
-                    </button>
-                  </form>
-
-                  <form
-                    action={async (formData) => {
-                      "use server";
-                      const note = (formData.get("note") as string) || "";
-                      await rejectCourseSelectionAction(req.id, note);
-                    }}
-                    className="flex items-center gap-1"
-                  >
-                    <input
-                      type="text"
-                      name="note"
-                      required
-                      minLength={3}
-                      placeholder="Ret gerekçesi (zorunlu)..."
-                      className="px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs outline-none focus:ring-1 focus:ring-red-500"
-                    />
-                    <button
-                      type="submit"
-                      className="px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white rounded-lg text-xs font-semibold flex items-center gap-1 transition"
-                    >
-                      <X className="w-4 h-4" /> Reddet
-                    </button>
-                  </form>
-                </div>
+                <CourseSelectionReviewActions
+                  requestId={req.id}
+                  isYandal={req.enrollment.program.type === "YANDAL"}
+                />
               </div>
             ))}
           </div>
@@ -171,43 +144,7 @@ export default async function CoordinatorApprovalsPage() {
                     <Download className="w-4 h-4" />
                   </a>
 
-                  <form
-                    action={async () => {
-                      "use server";
-                      await reviewDocumentAction(doc.id, "APPROVED");
-                    }}
-                  >
-                    <button
-                      type="submit"
-                      className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold"
-                    >
-                      Onayla
-                    </button>
-                  </form>
-
-                  <form
-                    action={async (formData) => {
-                      "use server";
-                      const note = (formData.get("note") as string) || "";
-                      await reviewDocumentAction(doc.id, "REJECTED", note);
-                    }}
-                    className="flex items-center gap-1"
-                  >
-                    <input
-                      type="text"
-                      name="note"
-                      required
-                      minLength={3}
-                      placeholder="Gerekçe (zorunlu)..."
-                      className="px-2 py-1.5 border border-slate-300 rounded-lg text-xs outline-none"
-                    />
-                    <button
-                      type="submit"
-                      className="px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white rounded-lg text-xs font-semibold"
-                    >
-                      Reddet
-                    </button>
-                  </form>
+                  <DocumentReviewActions docId={doc.id} />
                 </div>
               </div>
             ))}
@@ -245,7 +182,8 @@ export default async function CoordinatorApprovalsPage() {
                         href={`/api/documents/${req.formDocumentId}/download`}
                         className="inline-flex items-center gap-1 text-xs text-blue-700 hover:underline font-medium"
                       >
-                        <Download className="w-3.5 h-3.5" /> FORM01 İndir
+                        <Download className="w-3.5 h-3.5" />{" "}
+                        {req.enrollment.program.type === "YANDAL" ? "YDP Formunu İndir" : "FORM01 İndir"}
                       </a>
                     )}
                   </div>

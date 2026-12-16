@@ -14,6 +14,7 @@ import {
   submitStudentGradeProposalAction,
 } from "@/actions/gradeActions";
 import { cancelApprovedSelectionAction } from "@/actions/courseSelectionActions";
+import { createProgramRuleAction } from "@/actions/ruleActions";
 import {
   AlertCircle,
   CheckCircle2,
@@ -434,7 +435,7 @@ export function CsvImportForm({
           </select>
         </div>
         <div>
-          <label className="block font-semibold text-slate-600 mb-1">CSV Dosyası (Max 2MB)</label>
+          <label className="block font-semibold text-slate-600 mb-1">CSV Dosyası (Maks. 2 MB)</label>
           <input
             type="file"
             name="csvFile"
@@ -463,6 +464,7 @@ export function DocumentUploadForm({
   studentId,
   requestId,
   supersedesId,
+  termId,
   documentType,
   label,
   terms,
@@ -471,6 +473,7 @@ export function DocumentUploadForm({
   studentId?: string;
   requestId?: string;
   supersedesId?: string;
+  termId?: string | null;
   documentType?: string;
   label?: string;
   terms?: TermOption[];
@@ -562,6 +565,7 @@ export function DocumentUploadForm({
         >
           {studentId && <input type="hidden" name="studentId" value={studentId} />}
           {supersedesId && <input type="hidden" name="supersedesId" value={supersedesId} />}
+          {termId && <input type="hidden" name="termId" value={termId} />}
           {documentType && <input type="hidden" name="documentType" value={documentType} />}
           {label && <input type="hidden" name="label" value={label} />}
           <input
@@ -625,7 +629,7 @@ export function DocumentUploadForm({
 
         <div>
           <label className="block text-xs font-semibold text-slate-600 mb-1">
-            Dosya Seç (PDF / DOCX / Görsel, Max 10MB)
+            Dosya Seç (PDF / DOCX / Görsel, Maks. 10 MB)
           </label>
           <input
             type="file"
@@ -1077,11 +1081,15 @@ export function ProgramRuleUpdateForm({
   ruleId,
   ruleKey,
   defaultValue,
+  defaultSourceArticle,
+  isIntegerRule = false,
   onUpdate,
 }: {
   ruleId: string;
   ruleKey: string;
   defaultValue: number;
+  defaultSourceArticle: string;
+  isIntegerRule?: boolean;
   onUpdate: (formData: FormData) => Promise<{
     success?: boolean;
     error?: string;
@@ -1133,6 +1141,14 @@ export function ProgramRuleUpdateForm({
       >
         <input type="hidden" name="ruleId" value={ruleId} />
         <input
+          type="text"
+          name="sourceArticle"
+          aria-label="Yönerge maddesi"
+          defaultValue={defaultSourceArticle}
+          placeholder="Madde (ör. ÇAP m.9(e))"
+          className="w-36 px-2.5 py-1.5 border border-slate-300 rounded text-xs outline-none focus:ring-1 focus:ring-purple-600"
+        />
+        <input
           ref={reasonRef}
           type="text"
           name="reason"
@@ -1143,8 +1159,8 @@ export function ProgramRuleUpdateForm({
         <div className="flex items-center gap-2">
           <input
             type="number"
-            step="0.01"
-            min="0.01"
+            step={isIntegerRule ? "1" : "0.01"}
+            min={isIntegerRule ? "1" : "0.01"}
             max={ruleKey.includes("GANO") ? 4 : 300}
             name="value"
             aria-label="Kural eşik değeri"
@@ -1246,6 +1262,135 @@ export function ProgramRuleUpdateForm({
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+export function CreateProgramRuleForm({
+  programs,
+}: {
+  programs: { id: string; name: string }[];
+}) {
+  const router = useRouter();
+  const formRef = useRef<HTMLFormElement>(null);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
+
+  const handleSubmit = async (formData: FormData) => {
+    setPending(true);
+    setError(null);
+    setSuccess(null);
+    try {
+      const res = await createProgramRuleAction(formData);
+      if (res?.error) {
+        setError(res.error);
+      } else if (res?.success) {
+        setSuccess("Yeni yönerge kuralı başarıyla tanımlandı ve sürüm v1 olarak arşive işlendi.");
+        formRef.current?.reset();
+        router.refresh();
+      }
+    } catch {
+      setError("Yeni kural oluşturulurken beklenmeyen bir hata oluştu.");
+    } finally {
+      setPending(false);
+    }
+  };
+
+  return (
+    <div className="space-y-3">
+      {error && (
+        <div className="p-2.5 rounded-lg bg-red-50 border border-red-200 text-red-800 text-xs flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0 text-red-600" />
+          <span>{error}</span>
+        </div>
+      )}
+      {success && (
+        <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
+          <span>{success}</span>
+        </div>
+      )}
+      <form
+        ref={formRef}
+        action={handleSubmit}
+        className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 text-xs items-end"
+      >
+        <div className="sm:col-span-2">
+          <label className="block text-slate-600 font-semibold mb-1">Program</label>
+          <select
+            name="programId"
+            required
+            className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white outline-none focus:ring-1 focus:ring-blue-600"
+          >
+            {programs.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label className="block text-slate-600 font-semibold mb-1">Kural Anahtarı</label>
+          <input
+            type="text"
+            name="ruleKey"
+            required
+            placeholder="Örn: CAP_MIN_GPA_TEST"
+            className="w-full px-2.5 py-1.5 border border-slate-300 rounded font-mono uppercase bg-white outline-none focus:ring-1 focus:ring-blue-600"
+          />
+        </div>
+        <div>
+          <label className="block text-slate-600 font-semibold mb-1">Eşik Değeri</label>
+          <input
+            type="number"
+            step="0.01"
+            min="0.01"
+            name="value"
+            required
+            placeholder="2.50"
+            className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white text-center font-bold outline-none focus:ring-1 focus:ring-blue-600"
+          />
+        </div>
+        <div className="sm:col-span-2">
+          <label className="block text-slate-600 font-semibold mb-1">Yönerge Maddesi</label>
+          <input
+            type="text"
+            name="sourceArticle"
+            required
+            placeholder="Örn: ÇAP m.10(2)"
+            className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white outline-none focus:ring-1 focus:ring-blue-600"
+          />
+        </div>
+        <div className="sm:col-span-3">
+          <label className="block text-slate-600 font-semibold mb-1">Açıklama</label>
+          <input
+            type="text"
+            name="description"
+            required
+            placeholder="Örn: Senato kararı ile eklenen yeni asgari eşik"
+            className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white outline-none focus:ring-1 focus:ring-blue-600"
+          />
+        </div>
+        <div className="sm:col-span-2">
+          <label className="block text-slate-600 font-semibold mb-1">Tanımlama Gerekçesi</label>
+          <input
+            type="text"
+            name="reason"
+            placeholder="Örn: 2026 Senato kararı"
+            className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white outline-none focus:ring-1 focus:ring-blue-600"
+          />
+        </div>
+        <div>
+          <button
+            type="submit"
+            disabled={pending}
+            className="w-full py-1.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-semibold rounded transition"
+          >
+            {pending ? "Ekleniyor..." : "Kural Ekle"}
+          </button>
+        </div>
+      </form>
     </div>
   );
 }

@@ -111,14 +111,14 @@ export async function sendMessageWithAttachmentAction(formData: FormData) {
     const doc = await db.document.create({
       data: {
         studentId: targetStudentId,
-        documentType: "OTHER",
+        documentType: "MESSAGE_ATTACHMENT",
         label: `Mesaj Eki: ${attachment.name}`,
         originalName: attachment.name,
         mimeType: attachment.type,
         sizeBytes: attachment.size,
         sha256,
         contentBytes: buffer,
-        approvalStatus: user.role === "COORDINATOR" ? "APPROVED" : "PENDING",
+        approvalStatus: "APPROVED",
         uploadedBy: user.id,
       },
     });

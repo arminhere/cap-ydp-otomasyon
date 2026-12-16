@@ -47,7 +47,7 @@ export async function uploadDocumentAction(formData: FormData) {
   const label = ((formData.get("label") as string | null) || "").trim();
   const requestId = (formData.get("requestId") as string | null) || null;
   const supersedesId = (formData.get("supersedesId") as string | null) || null;
-  const termId = ((formData.get("termId") as string | null) || "").trim() || null;
+  let termId = ((formData.get("termId") as string | null) || "").trim() || null;
   let targetStudentId = formData.get("studentId") as string | null;
 
   if (user.role === "STUDENT") {
@@ -61,10 +61,13 @@ export async function uploadDocumentAction(formData: FormData) {
   if (supersedesId) {
     const parentDoc = await db.document.findFirst({
       where: { id: supersedesId, studentId: targetStudentId },
-      select: { id: true },
+      select: { id: true, termId: true },
     });
     if (!parentDoc) {
       return { error: "Güncellenecek belge kaydı bu öğrenciye ait değil veya bulunamadı." };
+    }
+    if (!termId && parentDoc.termId) {
+      termId = parentDoc.termId;
     }
   }
 
@@ -112,6 +115,7 @@ export async function uploadDocumentAction(formData: FormData) {
       where: {
         id: requestId,
         studentId: targetStudentId,
+        status: { in: ["REQUESTED", "REJECTED"] },
       },
       data: {
         status: user.role === "COORDINATOR" ? "APPROVED" : "UPLOADED",
@@ -126,6 +130,8 @@ export async function uploadDocumentAction(formData: FormData) {
     entityType: "Document",
     entityId: newDoc.id,
     after: {
+      documentType,
+      termId: termId || null,
       originalName: file.name,
       mimeType: file.type,
       sizeBytes: file.size,

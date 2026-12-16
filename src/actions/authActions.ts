@@ -38,6 +38,9 @@ export async function loginAction(
   const result = await authenticateUser(email, password);
 
   if (!result.success || !result.user) {
+    if (result.auditEvent) {
+      await logAudit(result.auditEvent);
+    }
     return { error: result.error || "Geçersiz e-posta veya şifre." };
   }
 
@@ -65,6 +68,15 @@ export async function loginAction(
 }
 
 export async function logoutAction() {
+  const user = await getCurrentUser();
+  if (user) {
+    await logAudit({
+      actorId: user.id,
+      action: "USER_LOGOUT",
+      entityType: "User",
+      entityId: user.id,
+    });
+  }
   await clearSessionCookie();
   redirect("/login");
 }

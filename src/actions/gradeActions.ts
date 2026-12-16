@@ -257,6 +257,9 @@ export async function recordTermGanoAction(
         orderBy: { term: { startDate: "asc" } },
         include: { term: true },
       },
+      ruleEvaluations: {
+        orderBy: { evaluatedAt: "desc" },
+      },
     },
   });
 
@@ -264,11 +267,28 @@ export async function recordTermGanoAction(
     const capRules = await getProgramRules("CAP");
     const dismissalThreshold = capRules.GRADUATION_MIN_GANO ?? 2.72;
 
-    // Count all prior semesters (all except chronological latest) below 2.72
+    // Count all prior semesters (all except chronological latest) below the threshold
+    // that was active in that term's frozen RuleEvaluationSnapshot (never retroactively reclassify).
     let priorBreaches = 0;
     for (const ts of enrollment.termStatuses.slice(0, -1)) {
       if (ts.mainGano === null || ts.mainGano === undefined) continue;
-      if (ts.mainGano < dismissalThreshold) {
+      let termThreshold = dismissalThreshold;
+      const snap = enrollment.ruleEvaluations.find((ev) => ev.termId === ts.termId);
+      if (snap) {
+        try {
+          const parsedSnap = JSON.parse(snap.rulesSnapshotJson) as Record<
+            string,
+            { value?: number }
+          >;
+          const frozenVal = parsedSnap?.GRADUATION_MIN_GANO?.value;
+          if (typeof frozenVal === "number" && Number.isFinite(frozenVal)) {
+            termThreshold = frozenVal;
+          }
+        } catch {
+          // Keep current threshold if historical snapshot JSON is unreadable
+        }
+      }
+      if (ts.mainGano < termThreshold) {
         priorBreaches += 1;
       }
     }
@@ -333,12 +353,16 @@ export async function recordRetroactiveAttemptAction(
   courseId: string,
   termId: string,
   letterGrade: string,
-  status: "PASSED" | "FAILED" | "EXEMPT"
+  status: "PASSED" | "FAILED" | "EXEMPT",
+  targetProtocolItemId?: string | null
 ) {
   const actor = await requireUserWithRole(["COORDINATOR"]);
 
-  const cleanGrade = letterGrade.trim().toUpperCase();
-  if (!VALID_LETTER_GRADES.has(cleanGrade)) {
+  const rawGrade = (letterGrade || "").trim().toUpperCase();
+  const isExemptNoLetter = status === "EXEMPT" && (rawGrade === "" || rawGrade === "MU");
+  const cleanGrade = isExemptNoLetter ? "MU" : rawGrade;
+
+  if (!isExemptNoLetter && !VALID_LETTER_GRADES.has(cleanGrade)) {
     return { error: "Geçersiz harf notu seçildi." };
   }
 
@@ -355,13 +379,24 @@ export async function recordRetroactiveAttemptAction(
     return { error: "Öğrenci kaydı bulunamadı." };
   }
 
-  // Match exact fixed course in protocol; never silently fall back to unrelated items[0]
-  const protocolItem = enrollment.protocol.items.find((i) => i.courseId === courseId);
+  const requestedSlotId = (targetProtocolItemId || "").trim();
+  let protocolItemId: string | null = null;
+  if (requestedSlotId) {
+    const matchedSlot = enrollment.protocol.items.find((i) => i.id === requestedSlotId);
+    if (!matchedSlot) {
+      return { error: "Seçilen protokol yuvası öğrencinin protokolüne ait değil." };
+    }
+    protocolItemId = matchedSlot.id;
+  } else {
+    // Match exact fixed course in protocol; never silently fall back to unrelated items[0]
+    const protocolItem = enrollment.protocol.items.find((i) => i.courseId === courseId);
+    protocolItemId = protocolItem ? protocolItem.id : null;
+  }
 
   const attempt = await db.courseAttempt.create({
     data: {
       enrollmentId,
-      protocolItemId: protocolItem ? protocolItem.id : null,
+      protocolItemId,
       courseId,
       termId,
       letterGrade: cleanGrade,

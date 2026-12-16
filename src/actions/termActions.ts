@@ -11,7 +11,9 @@ const createTermSchema = z.object({
   academicYear: z
     .string()
     .regex(/^\d{4}-\d{4}$/, "Akademik yıl '2026-2027' biçiminde olmalıdır."),
-  semester: z.enum(["GUZ", "BAHAR"]),
+  semester: z.enum(["GUZ", "BAHAR"], {
+    errorMap: () => ({ message: "Yarıyıl Güz veya Bahar olmalıdır." }),
+  }),
   startDate: z.string().min(1, "Dönem başlangıç tarihi zorunludur."),
   selectionOpenAt: z.string().min(1, "Ders seçim açılış tarihi zorunludur."),
   selectionCloseAt: z.string().min(1, "Ders seçim kapanış tarihi zorunludur."),

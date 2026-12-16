@@ -1,13 +1,16 @@
 import { requireUserWithRole } from "@/lib/session";
 import { db } from "@/lib/db";
-import { MessageSquare, Send, Paperclip } from "lucide-react";
-import { sendMessageWithAttachmentAction } from "@/actions/messageActions";
+import { MessageSquare, Paperclip } from "lucide-react";
+import { MessageComposerForm, RefreshOnUnreadCleared } from "@/components/InteractiveActionForms";
 
 export default async function StudentMessagesPage() {
   const user = await requireUserWithRole(["STUDENT"]);
   const student = await db.student.findUnique({
     where: { userId: user.id },
     include: {
+      enrollments: {
+        include: { program: true },
+      },
       messageThreads: {
         include: {
           messages: {
@@ -24,9 +27,11 @@ export default async function StudentMessagesPage() {
   }
 
   const thread = student.messageThreads[0];
+  const isYandal = student.enrollments[0]?.program.type === "YANDAL";
 
+  let clearedUnreadCount = 0;
   if (thread) {
-    await db.message.updateMany({
+    const cleared = await db.message.updateMany({
       where: {
         threadId: thread.id,
         senderId: { not: user.id },
@@ -34,13 +39,16 @@ export default async function StudentMessagesPage() {
       },
       data: { isRead: true },
     });
+    clearedUnreadCount = cleared.count;
   }
 
   return (
     <div className="space-y-6">
+      <RefreshOnUnreadCleared hasCleared={clearedUnreadCount > 0} />
       <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
         <h1 className="text-xl font-bold text-slate-900 flex items-center gap-2">
-          <MessageSquare className="w-6 h-6 text-purple-600" /> ÇAP Koordinatörü ile Yazışma
+          <MessageSquare className="w-6 h-6 text-purple-600" />{" "}
+          {isYandal ? "Yan Dal Koordinatörü ile Yazışma" : "ÇAP Koordinatörü ile Yazışma"}
         </h1>
         <p className="text-sm text-slate-500 mt-1">
           Protokol dersleriniz, intibakınız, ders kayıtlarınız veya muafiyetlerinizle ilgili koordinatörünüze buradan mesaj gönderebilirsiniz.
@@ -99,40 +107,12 @@ export default async function StudentMessagesPage() {
         </div>
 
         {/* Input Bar */}
-        <form
-          action={async (formData) => {
-            "use server";
-            await sendMessageWithAttachmentAction(formData);
-          }}
-          className="mt-4 space-y-2.5"
-        >
-          <input type="hidden" name="targetStudentId" value={student.id} />
-          <input type="hidden" name="subject" value="Öğrenci Danışmanlık Talebi" />
-          <div className="flex gap-2">
-            <input
-              type="text"
-              name="message"
-              placeholder="Koordinatörünüze sormak istediğiniz konuyu yazınız..."
-              className="flex-1 px-4 py-2.5 border border-slate-300 rounded-xl text-sm outline-none focus:ring-2 focus:ring-blue-600"
-            />
-            <button
-              type="submit"
-              className="px-5 py-2.5 bg-blue-700 hover:bg-blue-800 text-white rounded-xl text-sm font-semibold flex items-center gap-1.5 transition shadow-sm"
-            >
-              <Send className="w-4 h-4" /> Gönder
-            </button>
-          </div>
-          <div className="flex items-center gap-2 text-xs text-slate-500">
-            <Paperclip className="w-3.5 h-3.5 text-slate-400" />
-            <span>İsteğe bağlı dosya eki (PDF / DOCX / Görsel):</span>
-            <input
-              type="file"
-              name="attachment"
-              accept=".pdf,.docx,.png,.jpg,.jpeg"
-              className="text-xs file:mr-2 file:py-1 file:px-2.5 file:rounded file:border-0 file:text-xs file:font-semibold file:bg-slate-100 file:text-slate-700 hover:file:bg-slate-200"
-            />
-          </div>
-        </form>
+        <MessageComposerForm
+          targetStudentId={student.id}
+          subject="Öğrenci Danışmanlık Talebi"
+          placeholder="Koordinatörünüze sormak istediğiniz konuyu yazınız..."
+          variant="student"
+        />
       </div>
     </div>
   );

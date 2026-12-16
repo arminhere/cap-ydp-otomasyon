@@ -19,9 +19,17 @@ const createStudentSchema = z.object({
   programId: z.string().min(1, "Program seçiniz."),
   protocolId: z.string().min(1, "Protokol seçiniz."),
   advisorName: z.string().min(2, "Danışman adı zorunludur."),
-  admissionSemester: z.coerce.number().min(1).max(8),
-  admissionGano: z.coerce.number().min(0).max(4),
-  admissionType: z.enum(["ASIL", "YEDEK"]),
+  admissionSemester: z.coerce
+    .number({ invalid_type_error: "Kabul yarıyılı sayı olmalıdır." })
+    .min(1, "Kabul yarıyılı en az 1 olmalıdır.")
+    .max(8, "Kabul yarıyılı en fazla 8 olabilir."),
+  admissionGano: z.coerce
+    .number({ invalid_type_error: "Kabul GANO sayı olmalıdır." })
+    .min(0, "Kabul GANO en az 0.00 olmalıdır.")
+    .max(4, "Kabul GANO en fazla 4.00 olabilir."),
+  admissionType: z.enum(["ASIL", "YEDEK"], {
+    errorMap: () => ({ message: "Kabul türü ASİL veya YEDEK olmalıdır." }),
+  }),
 });
 
 export async function createStudentAction(formData: FormData) {
@@ -285,7 +293,7 @@ export async function executeAdminDecisionAction(
     action: "EXECUTE_ADMIN_DECISION",
     entityType: "ProgramEnrollment",
     entityId: enrollmentId,
-    before: { status: beforeStatus },
+    before: { status: beforeStatus, statusReason: enrollment.statusReason },
     after: { status: parsedStatus.data, statusReason: reasonNote.trim() },
   });
 
@@ -397,6 +405,7 @@ export async function importStudentsCsvAction(formData: FormData) {
   let importedCount = 0;
   let skippedCount = 0;
   const rowErrors = [...errors];
+  const createdStudentIds: string[] = [];
   const createdCredentials: Array<{
     name: string;
     email: string;
@@ -425,7 +434,7 @@ export async function importStudentsCsvAction(formData: FormData) {
     const tempPassword = generateStrongTempPassword();
     const passwordHash = await hashPassword(tempPassword);
 
-    await db.$transaction(async (tx) => {
+    const createdStudent = await db.$transaction(async (tx) => {
       const user = await tx.user.create({
         data: {
           email: cleanEmail,
@@ -458,7 +467,11 @@ export async function importStudentsCsvAction(formData: FormData) {
           status: "ACTIVE",
         },
       });
+
+      return student;
     });
+
+    createdStudentIds.push(createdStudent.id);
 
     createdCredentials.push({
       name: `${row.firstName.trim()} ${row.lastName.trim()}`,
@@ -481,6 +494,7 @@ export async function importStudentsCsvAction(formData: FormData) {
       homeDepartmentId,
       programId,
       protocolId,
+      createdStudentIds,
     },
   });
 

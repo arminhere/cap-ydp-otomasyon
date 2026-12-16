@@ -1,5 +1,6 @@
 import { requireUserWithRole } from "@/lib/session";
 import { db } from "@/lib/db";
+import { formatEnrollmentStatus } from "@/lib/labels";
 import { CourseSelectionClient } from "./CourseSelectionClient";
 
 export default async function StudentCourseSelectionPage() {
@@ -9,6 +10,7 @@ export default async function StudentCourseSelectionPage() {
     include: {
       enrollments: {
         include: {
+          program: true,
           protocol: {
             include: {
               items: {
@@ -42,8 +44,13 @@ export default async function StudentCourseSelectionPage() {
     );
   }
 
-  // Already passed course IDs
+  // Already passed/exempt course IDs and protocol item IDs (including fulfilled elective slots)
   const passedCourseIds = new Set(enrollment.attempts.map((a) => a.courseId));
+  const completedProtocolItemIds = new Set(
+    enrollment.attempts
+      .map((a) => a.protocolItemId)
+      .filter((id): id is string => Boolean(id))
+  );
 
   // Resolve latest coordinator override per course (chronological order)
   const latestOverrideByCourse = new Map<
@@ -57,9 +64,10 @@ export default async function StudentCourseSelectionPage() {
     });
   }
 
-  // Filter protocol items: passed courses and coordinator-removed courses are hidden
+  // Filter protocol items: passed/exempt courses, fulfilled elective slots, and coordinator-removed courses are hidden
   const availableItems = enrollment.protocol.items
     .filter((item) => {
+      if (completedProtocolItemIds.has(item.id)) return false;
       if (item.course && passedCourseIds.has(item.course.id)) return false;
       if (item.course) {
         const ov = latestOverrideByCourse.get(item.course.id);
@@ -152,7 +160,7 @@ export default async function StudentCourseSelectionPage() {
   if (enrollment.status !== "ACTIVE") {
     blockedReason =
       "Program kaydınız aktif olmadığı için ders seçimi gönderilemez (durum: " +
-      enrollment.status +
+      formatEnrollmentStatus(enrollment.status) +
       ").";
   } else if (!isWindowOpen) {
     blockedReason = `Ders seçimi penceresi (${new Date(activeTerm.selectionOpenAt).toLocaleDateString("tr-TR")} – ${new Date(activeTerm.selectionCloseAt).toLocaleDateString("tr-TR")}) dışındasınız.`;
@@ -195,6 +203,7 @@ export default async function StudentCourseSelectionPage() {
         canSubmit={canSubmit}
         blockedReason={blockedReason}
         form01DocId={currentRequest?.formDocumentId}
+        isYandal={enrollment.program.type === "YANDAL"}
         catalogCourses={catalogCourses}
       />
     </div>

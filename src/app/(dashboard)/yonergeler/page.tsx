@@ -26,6 +26,7 @@ export default async function RegulationsPage() {
   const ydpMainDismissal = (ydpRules.YANDAL_MAIN_GANO_DISMISSAL ?? 2.3).toFixed(2);
   const ydpProgMin = (ydpRules.YANDAL_PROGRAM_GANO_DISMISSAL ?? 2.0).toFixed(2);
   const ydpMaxEmptyTerms = ydpRules.MAX_EMPTY_TERMS_DISMISSAL ?? 2;
+  const ydpConsecutiveLowTerms = ydpRules.YANDAL_LOW_GANO_CONSECUTIVE_TERMS ?? 2;
 
   return (
     <div className="space-y-6 max-w-6xl mx-auto py-2">
@@ -115,7 +116,7 @@ export default async function RegulationsPage() {
             <div className="flex items-start gap-1.5">
               <AlertTriangle className="w-3.5 h-3.5 text-amber-500 mt-0.5 shrink-0" />
               <span>
-                <strong>Yan Dal GANO &amp; İki Dönem Kuralı:</strong> Yan dal GANO&apos;su üst üste iki dönem <strong>{ydpProgMin}</strong> altına düşerse (m.7(6)) veya izinsiz üst üste <strong>{ydpMaxEmptyTerms}</strong> dönem ders alınmazsa (m.7(4)) kayıt silinir.
+                <strong>Yan Dal GANO &amp; İki Dönem Kuralı:</strong> Yan dal GANO&apos;su üst üste <strong>{ydpConsecutiveLowTerms}</strong> dönem <strong>{ydpProgMin}</strong> altına düşerse (m.7(6)) veya izinsiz üst üste <strong>{ydpMaxEmptyTerms}</strong> dönem ders alınmazsa (m.7(4)) kayıt silinir.
               </span>
             </div>
           </div>

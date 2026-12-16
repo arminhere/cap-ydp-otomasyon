@@ -163,17 +163,20 @@ export default async function StudentDocumentsPage() {
                       Koordinatör Notu: {doc.reviewNote}
                     </div>
                   )}
-                  <details className="pt-1">
-                    <summary className="cursor-pointer text-[11px] font-medium text-blue-700 hover:underline inline-flex items-center gap-1 select-none">
-                      <RefreshCw className="w-3 h-3" /> Yeni Sürüm Yükle (Eski sürüm arşivde korunur)
-                    </summary>
-                    <DocumentUploadForm
-                      mode="version"
-                      supersedesId={doc.id}
-                      documentType={doc.documentType}
-                      label={`${doc.label} (Yeni Sürüm)`}
-                    />
-                  </details>
+                  {!doc.isGenerated && (
+                    <details className="pt-1">
+                      <summary className="cursor-pointer text-[11px] font-medium text-blue-700 hover:underline inline-flex items-center gap-1 select-none">
+                        <RefreshCw className="w-3 h-3" /> Yeni Sürüm Yükle (Eski sürüm arşivde korunur)
+                      </summary>
+                      <DocumentUploadForm
+                        mode="version"
+                        supersedesId={doc.id}
+                        termId={doc.termId}
+                        documentType={doc.documentType}
+                        label={`${doc.label} (Yeni Sürüm)`}
+                      />
+                    </details>
+                  )}
                 </div>
 
                 <a

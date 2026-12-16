@@ -38,6 +38,7 @@ interface Props {
   canSubmit?: boolean;
   blockedReason?: string | null;
   form01DocId?: string | null;
+  isYandal?: boolean;
   catalogCourses: CatalogCourseData[];
 }
 
@@ -56,6 +57,7 @@ export function CourseSelectionClient({
   canSubmit = true,
   blockedReason,
   form01DocId,
+  isYandal = false,
   catalogCourses,
 }: Props) {
   const router = useRouter();
@@ -246,7 +248,7 @@ export function CourseSelectionClient({
               href={`/api/documents/${form01DocId}/download`}
               className="text-blue-700 underline font-medium hover:text-blue-900"
             >
-              FORM01 indir (.docx)
+              {isYandal ? "Yan Dal Ders Kayıt Formunu İndir (.docx)" : "FORM01 indir (.docx)"}
             </a>
           </div>
         )}
@@ -296,7 +298,22 @@ export function CourseSelectionClient({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {visibleItems.map((item) => {
+                {visibleItems.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="py-10 px-4 text-center">
+                      <div className="flex flex-col items-center justify-center py-4 bg-slate-50/70 rounded-lg border border-dashed border-slate-200">
+                        <CheckCircle2 className="w-7 h-7 text-emerald-500/80 mb-1.5" />
+                        <p className="text-xs font-semibold text-slate-700">
+                          Bu görünümde seçilebilecek ders bulunmuyor
+                        </p>
+                        <p className="text-[11px] text-slate-400 mt-0.5">
+                          Tüm kalan protokol derslerini görmek için yukarıdaki &quot;Tüm Kalan Dersler&quot; filtresini seçebilirsiniz.
+                        </p>
+                      </div>
+                    </td>
+                  </tr>
+                ) : (
+                  visibleItems.map((item) => {
                   const checked = selectedIds.has(item.id);
                   const matchesActive = isMatchingActiveSemester(item.recommendedSemester);
                   return (
@@ -368,7 +385,8 @@ export function CourseSelectionClient({
                       </td>
                     </tr>
                   );
-                })}
+                  })
+                )}
               </tbody>
             </table>
           </div>

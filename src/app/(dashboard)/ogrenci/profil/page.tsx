@@ -2,7 +2,7 @@ import { requireUserWithRole } from "@/lib/session";
 import { db } from "@/lib/db";
 import { User, Phone, Mail, GraduationCap } from "lucide-react";
 import { StudentProfileForm } from "@/components/ActionFeedbackForms";
-import { formatEnrollmentStatus } from "@/lib/labels";
+import { formatEnrollmentStatus, formatAdmissionType } from "@/lib/labels";
 
 export default async function StudentProfilePage() {
   const user = await requireUserWithRole(["STUDENT"]);
@@ -74,13 +74,14 @@ export default async function StudentProfilePage() {
           <div className="p-3 bg-slate-50 rounded-lg border border-slate-100">
             <span className="text-xs text-slate-500 block">Program & Durum</span>
             <span className="font-medium text-slate-800">
-              {enrollment?.program.name || "—"} ({formatEnrollmentStatus(enrollment?.status)})
+              {enrollment?.program.name || "—"} (
+              {formatEnrollmentStatus(enrollment?.status, enrollment?.program.type)})
             </span>
           </div>
           <div className="p-3 bg-slate-50 rounded-lg border border-slate-100">
             <span className="text-xs text-slate-500 block">Kabul Yarıyılı / Türü</span>
             <span className="font-medium text-slate-800">
-              {student.admissionSemester}. Yarıyıl ({student.admissionType})
+              {student.admissionSemester}. Yarıyıl ({formatAdmissionType(student.admissionType)})
             </span>
           </div>
           <div className="p-3 bg-slate-50 rounded-lg border border-slate-100">

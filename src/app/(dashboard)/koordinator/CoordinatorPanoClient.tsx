@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { CheckCircle2, ShieldCheck } from "lucide-react";
+import { CheckCircle2, ShieldCheck, Users } from "lucide-react";
 
 export interface StudentRow {
   id: string;
@@ -61,25 +61,27 @@ export function CoordinatorPanoClient({ pendingApprovals, warnings, students }: 
               <p className="text-[11px] text-slate-400 mt-0.5">Bekleyen yeni ders seçimi veya belge talebi bulunmamaktadır.</p>
             </div>
           ) : (
-            <table className="w-full text-left text-xs border-collapse">
-              <tbody className="divide-y divide-slate-100">
-                {pendingApprovals.map((item) => (
-                  <tr key={item.id} className="hover:bg-slate-50/50">
-                    <td className="py-2.5 text-slate-900 font-medium">{item.studentName}</td>
-                    <td className="py-2.5 text-slate-600">{item.type}</td>
-                    <td className="py-2.5 text-slate-400">{item.dateStr}</td>
-                    <td className="py-2.5 text-right">
-                      <Link
-                        href={item.link}
-                        className="text-blue-600 hover:text-blue-800 font-medium hover:underline"
-                      >
-                        İncele
-                      </Link>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs border-collapse">
+                <tbody className="divide-y divide-slate-100">
+                  {pendingApprovals.map((item) => (
+                    <tr key={item.id} className="hover:bg-slate-50/50">
+                      <td className="py-2.5 pr-3 text-slate-900 font-medium whitespace-nowrap">{item.studentName}</td>
+                      <td className="py-2.5 pr-3 text-slate-600 whitespace-nowrap">{item.type}</td>
+                      <td className="py-2.5 pr-3 text-slate-400 whitespace-nowrap">{item.dateStr}</td>
+                      <td className="py-2.5 text-right whitespace-nowrap">
+                        <Link
+                          href={item.link}
+                          className="text-blue-600 hover:text-blue-800 font-medium hover:underline"
+                        >
+                          İncele
+                        </Link>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </div>
 
@@ -120,7 +122,7 @@ export function CoordinatorPanoClient({ pendingApprovals, warnings, students }: 
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <h2 className="text-base font-bold text-slate-900">Öğrenciler</h2>
 
-          <div className="flex items-center gap-3 text-xs">
+          <div className="flex flex-wrap items-center gap-3 text-xs">
             <div className="flex items-center gap-1.5">
               <span className="text-slate-500">Program</span>
               <select
@@ -144,8 +146,10 @@ export function CoordinatorPanoClient({ pendingApprovals, warnings, students }: 
                 <option value="Tümü">Tümü</option>
                 <option value="Aktif">Aktif</option>
                 <option value="Donduruldu">Donduruldu</option>
+                <option value="Silinme Bekliyor">Silinme Bekliyor</option>
                 <option value="Kaydı Silindi">Kaydı Silindi</option>
                 <option value="Mezun / Tamamlandı">Mezun / Tamamlandı</option>
+                <option value="Sertifika Hak Kazandı">Sertifika Hak Kazandı</option>
                 <option value="Ayrıldı">Ayrıldı</option>
               </select>
             </div>
@@ -164,7 +168,22 @@ export function CoordinatorPanoClient({ pendingApprovals, warnings, students }: 
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs">
-              {filteredStudents.map((s) => (
+              {filteredStudents.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="py-8 px-3 text-center">
+                    <div className="flex flex-col items-center justify-center py-4 bg-slate-50/70 rounded-lg border border-dashed border-slate-200">
+                      <Users className="w-7 h-7 text-slate-300 mb-1.5" />
+                      <p className="text-xs font-semibold text-slate-700">
+                        Seçilen filtrelere uygun öğrenci bulunamadı
+                      </p>
+                      <p className="text-[11px] text-slate-400 mt-0.5">
+                        Program veya durum filtresini &quot;Tümü&quot; olarak değiştirerek tüm öğrencileri görüntüleyebilirsiniz.
+                      </p>
+                    </div>
+                  </td>
+                </tr>
+              ) : (
+                filteredStudents.map((s) => (
                 <tr key={s.id} className="hover:bg-slate-50/60 transition">
                   <td className="py-3 px-3">
                     <Link
@@ -197,7 +216,8 @@ export function CoordinatorPanoClient({ pendingApprovals, warnings, students }: 
                     )}
                   </td>
                 </tr>
-              ))}
+                ))
+              )}
             </tbody>
           </table>
         </div>

@@ -2,43 +2,43 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import { db } from "@/lib/db";
 import {
-  User,
   BookOpen,
   FileText,
   MessageSquare,
   Award,
-  CheckCircle,
-  XCircle,
-  Clock,
   Download,
   AlertTriangle,
   Lock,
-  Save,
   PlusCircle,
   Shield,
-  FileSignature,
+  ShieldCheck,
   ArrowLeft,
   History,
   Paperclip,
+  Layers,
 } from "lucide-react";
-import {
-  recordRetroactiveAttemptAction,
-} from "@/actions/gradeActions";
 import { DeleteStudentButton } from "@/components/DeleteStudentButton";
 import { DocumentUploadForm, GradeEntryRowForm, TermGanoForm } from "@/components/ActionFeedbackForms";
-import { formatSemester, RULE_KEY_LABELS } from "@/lib/labels";
 import {
-  reviewDocumentAction,
-  createDocumentRequestAction,
-} from "@/actions/documentActions";
-import { sendMessageWithAttachmentAction } from "@/actions/messageActions";
-import { addStudentCourseOverrideAction } from "@/actions/courseActions";
+  AdminDecisionForm,
+  CoordinatorNoteForm,
+  CreateDocumentRequestForm,
+  DocumentReviewActions,
+  MessageComposerForm,
+  RefreshOnUnreadCleared,
+  RetroactiveAttemptForm,
+  StudentCourseOverrideForm,
+  ToggleAnaDalGraduatedButton,
+} from "@/components/InteractiveActionForms";
+import {
+  PROTOCOL_FOOTNOTES,
+  RULE_KEY_LABELS,
+  formatAdmissionType,
+  formatEnrollmentStatus,
+  formatSemester,
+} from "@/lib/labels";
+import { evaluateStudentRules, getProgramRules } from "@/lib/rules";
 import { requireUserWithRole } from "@/lib/session";
-import {
-  updateCoordinatorNoteAction,
-  executeAdminDecisionAction,
-  toggleAnaDalGraduatedAction,
-} from "@/actions/studentActions";
 
 export default async function CoordinatorStudentDetailPage({
   params,
@@ -56,7 +56,10 @@ export default async function CoordinatorStudentDetailPage({
           program: true,
           protocol: {
             include: {
-              items: { include: { course: true } },
+              items: {
+                include: { course: true },
+                orderBy: { sortOrder: "asc" },
+              },
             },
           },
           attempts: {
@@ -110,8 +113,9 @@ export default async function CoordinatorStudentDetailPage({
       .filter((id): id is string => Boolean(id))
   );
 
+  let clearedUnreadCount = 0;
   if (thread) {
-    await db.message.updateMany({
+    const cleared = await db.message.updateMany({
       where: {
         threadId: thread.id,
         senderId: { not: actor.id },
@@ -119,21 +123,172 @@ export default async function CoordinatorStudentDetailPage({
       },
       data: { isRead: true },
     });
+    clearedUnreadCount = cleared.count;
   }
+
+  const isYandal = enrollment?.program.type === "YANDAL";
+  const rules = enrollment
+    ? await getProgramRules(isYandal ? "YANDAL" : "CAP")
+    : null;
+  const liveAlerts =
+    enrollment && rules
+      ? evaluateStudentRules(
+          {
+            ...enrollment,
+            student: {
+              admissionGano: student.admissionGano,
+              admissionSemester: student.admissionSemester,
+            },
+          },
+          rules
+        )
+      : [];
+
+  // Protocol Curriculum & AKTS Summary computation
+  const latestOverrideByCourse = new Map<
+    string,
+    {
+      action: string;
+      reason: string;
+      course: { id: string; code: string; name: string; akts: number };
+    }
+  >();
+  if (enrollment) {
+    // courseOverrides are ordered desc; iterate oldest-to-newest to find latest state
+    for (const ov of [...enrollment.courseOverrides].reverse()) {
+      latestOverrideByCourse.set(ov.courseId, {
+        action: ov.action,
+        reason: ov.reason,
+        course: ov.course,
+      });
+    }
+  }
+
+  const protocolCourseIds = new Set(
+    enrollment?.protocol.items
+      .map((i) => i.course?.id)
+      .filter((id): id is string => Boolean(id)) ?? []
+  );
+
+  const addedOverrides = Array.from(latestOverrideByCourse.entries())
+    .filter(([courseId, ov]) => ov.action === "ADD" && !protocolCourseIds.has(courseId))
+    .map(([, ov]) => ov);
+
+  const passedOrExemptAttempts =
+    enrollment?.attempts.filter((a) => a.status === "PASSED" || a.status === "EXEMPT") ?? [];
+  const completedCourseIds = new Set(passedOrExemptAttempts.map((a) => a.courseId));
+  const completedProtocolItemIds = new Set(
+    passedOrExemptAttempts.map((a) => a.protocolItemId).filter((id): id is string => Boolean(id))
+  );
+
+  const activeProtocolItems =
+    enrollment?.protocol.items.filter(
+      (item) =>
+        Boolean(
+          (item.course && completedCourseIds.has(item.course.id)) ||
+            completedProtocolItemIds.has(item.id)
+        ) ||
+        !(item.course && latestOverrideByCourse.get(item.course.id)?.action === "REMOVE")
+    ) ?? [];
+
+  const protocolPassedAkts =
+    enrollment?.protocol.items
+      .filter(
+        (item) =>
+          (item.course && completedCourseIds.has(item.course.id)) ||
+          completedProtocolItemIds.has(item.id)
+      )
+      .reduce((sum, item) => sum + item.akts, 0) ?? 0;
+
+  const overridePassedAkts = addedOverrides
+    .filter((ov) => completedCourseIds.has(ov.course.id))
+    .reduce((sum, ov) => sum + ov.course.akts, 0);
+
+  const addedOverrideCourseIds = new Set(addedOverrides.map((ov) => ov.course.id));
+  const extraElectiveSeen = new Set<string>();
+  let extraElectivePassedAkts = 0;
+  for (const att of passedOrExemptAttempts) {
+    if (
+      !att.protocolItemId &&
+      !protocolCourseIds.has(att.courseId) &&
+      !addedOverrideCourseIds.has(att.courseId) &&
+      !extraElectiveSeen.has(att.courseId)
+    ) {
+      extraElectiveSeen.add(att.courseId);
+      extraElectivePassedAkts += att.course?.akts || 0;
+    }
+  }
+
+  const passedAkts = protocolPassedAkts + overridePassedAkts + extraElectivePassedAkts;
+
+  const enrolledCourseCodes = new Set<string>();
+  const enrolledProtocolItemIds = new Set<string>();
+  let enrolledAkts = 0;
+  if (enrollment && activeTerm) {
+    for (const att of enrollment.attempts) {
+      if (att.termId === activeTerm.id && att.status === "ENROLLED") {
+        if (att.protocolItemId) enrolledProtocolItemIds.add(att.protocolItemId);
+        if (att.course?.code) enrolledCourseCodes.add(att.course.code);
+        enrolledAkts += att.course?.akts || 0;
+      }
+    }
+  }
+
+  const ydpRequiredAkts = rules?.YANDAL_REQUIRED_AKTS ?? 30;
+  const ydpMinCourses = rules?.YANDAL_MIN_COURSES ?? 6;
+  const completedDistinctCoursesCount = completedCourseIds.size;
+
+  const activeProtocolAkts = activeProtocolItems.reduce((sum, item) => sum + item.akts, 0);
+  const overrideAddedAkts = addedOverrides.reduce((sum, ov) => sum + ov.course.akts, 0);
+  const capRequiredAkts = rules?.CAP_REQUIRED_AKTS ?? enrollment?.protocol.totalAkts ?? 135;
+  const overrideDelta =
+    enrollment && enrollment.courseOverrides.length > 0
+      ? activeProtocolAkts + overrideAddedAkts - enrollment.protocol.totalAkts
+      : 0;
+  const poolTotalAkts = enrollment
+    ? enrollment.courseOverrides.length > 0
+      ? activeProtocolAkts + overrideAddedAkts
+      : enrollment.protocol.totalAkts
+    : 0;
+  const totalRequiredAkts = isYandal
+    ? ydpRequiredAkts
+    : Math.max(0, capRequiredAkts + overrideDelta);
+  const remainingAkts = Math.max(0, totalRequiredAkts - passedAkts);
+
+  const protocolFootnotes = enrollment
+    ? Array.from(
+        new Set(
+          enrollment.protocol.items
+            .map((i) => i.footnoteNo)
+            .filter((n): n is number => n !== null && n !== undefined)
+        )
+      ).sort((a, b) => a - b)
+    : [];
 
   const statusBadge =
     enrollment?.status === "ACTIVE"
       ? { label: "Aktif", bg: "bg-emerald-50 text-emerald-700 border-emerald-200" }
       : enrollment?.status === "FROZEN"
       ? { label: "Donduruldu (İzinli)", bg: "bg-blue-50 text-blue-700 border-blue-200" }
+      : enrollment?.status === "REMOVAL_PENDING"
+      ? { label: "Silinme Bekliyor", bg: "bg-amber-50 text-amber-800 border-amber-200" }
       : enrollment?.status === "REMOVED"
       ? { label: "Kaydı Silindi", bg: "bg-red-50 text-red-700 border-red-200" }
       : enrollment?.status === "COMPLETED"
-      ? { label: "Mezun / Tamamlandı", bg: "bg-purple-50 text-purple-700 border-purple-200" }
-      : { label: enrollment?.status || "Aktif", bg: "bg-slate-100 text-slate-700 border-slate-300" };
+      ? {
+          label: isYandal ? "Sertifika Hak Kazandı" : "Mezun / Tamamlandı",
+          bg: "bg-purple-50 text-purple-700 border-purple-200",
+        }
+      : enrollment?.status === "WITHDRAWN"
+      ? { label: "Ayrıldı", bg: "bg-slate-100 text-slate-700 border-slate-300" }
+      : {
+          label: formatEnrollmentStatus(enrollment?.status),
+          bg: "bg-slate-100 text-slate-700 border-slate-300",
+        };
 
   return (
     <div className="space-y-6">
+      <RefreshOnUnreadCleared hasCleared={clearedUnreadCount > 0} />
       {/* Breadcrumb Navigation */}
       <div className="flex items-center gap-2 text-xs text-slate-500">
         <Link
@@ -165,7 +320,9 @@ export default async function CoordinatorStudentDetailPage({
               </span>
             </div>
             <p className="text-sm text-slate-500 mt-0.5">
-              ÇAP No: <span className="font-mono font-medium text-slate-800">{student.programStudentNo}</span> | Ana Dal No: <span className="font-mono font-medium text-slate-800">{student.mainStudentNo}</span>
+              {isYandal ? "Yan Dal No:" : "ÇAP No:"}{" "}
+              <span className="font-mono font-medium text-slate-800">{student.programStudentNo}</span> | Ana Dal No:{" "}
+              <span className="font-mono font-medium text-slate-800">{student.mainStudentNo}</span>
             </p>
             {enrollment?.statusReason && (
               <p className="text-xs text-slate-600 mt-1 italic">
@@ -183,15 +340,265 @@ export default async function CoordinatorStudentDetailPage({
             Danışman: {student.advisorName}
           </span>
           <span className="px-3 py-1 bg-emerald-50 text-emerald-700 rounded-lg border border-emerald-200 font-medium">
-            Kabul GANO: {student.admissionGano.toFixed(2)} ({student.admissionType})
+            Kabul GANO: {student.admissionGano.toFixed(2)} ({formatAdmissionType(student.admissionType)})
           </span>
         </div>
       </div>
 
+      {/* Live Regulation Warnings Banner */}
+      {enrollment && (
+        liveAlerts.length > 0 ? (
+          <div
+            className={`rounded-xl border p-4 space-y-2.5 shadow-sm ${
+              liveAlerts.some((a) => a.level === "Kırmızı")
+                ? "bg-red-50/90 border-red-200"
+                : "bg-amber-50/90 border-amber-200"
+            }`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                <AlertTriangle
+                  className={`w-4 h-4 ${
+                    liveAlerts.some((a) => a.level === "Kırmızı")
+                      ? "text-red-600"
+                      : "text-amber-600"
+                  }`}
+                />
+                Canlı Mevzuat ve Yönerge Uyarıları ({liveAlerts.length})
+              </h2>
+              <span className="text-[11px] font-medium text-slate-600">
+                Sistem uyarır; idari karar koordinatör yetkisindedir.
+              </span>
+            </div>
+            <div className="space-y-2 text-xs">
+              {liveAlerts.map((alert, idx) => (
+                <div
+                  key={`${alert.sourceArticle}-${idx}`}
+                  className="flex flex-wrap items-start gap-2 bg-white/80 rounded-lg px-3 py-2 border border-slate-200/80"
+                >
+                  <span
+                    className={`px-2 py-0.5 rounded font-bold text-[10px] border shrink-0 ${
+                      alert.level === "Kırmızı"
+                        ? "bg-red-100 text-red-800 border-red-300"
+                        : "bg-amber-100 text-amber-800 border-amber-300"
+                    }`}
+                  >
+                    {alert.level === "Kırmızı" ? "Kırmızı Uyarı" : "Sarı Uyarı"}
+                  </span>
+                  <span className="font-semibold text-slate-800">[{alert.sourceArticle}]</span>
+                  <span className="text-slate-700 leading-relaxed">{alert.text}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-emerald-900">
+            <span className="flex items-center gap-2 font-semibold">
+              <ShieldCheck className="w-4 h-4 text-emerald-600" />
+              Canlı Mevzuat Durumu: Öğrenci mevcut aktif yönerge kurallarına uygundur (açık uyarı yok).
+            </span>
+            <span className="text-[11px] text-emerald-700">
+              Boş dönem serisi: {enrollment.emptyTermStreak}
+            </span>
+          </div>
+        )
+      )}
+
       {/* Tabs Container */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left Column: Course Attempts & Grade Verification */}
+        {/* Left Column: Protocol Summary, Course Attempts & Grade Verification */}
         <div className="lg:col-span-2 space-y-6">
+          {/* Protocol Curriculum Checklist & Completed / Remaining AKTS Summary */}
+          {enrollment && (
+            <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-base font-semibold text-slate-800 flex items-center gap-2">
+                    <Layers className="w-5 h-5 text-selcuk-blue" /> Protokol Müfredatı ve AKTS Özeti
+                  </h2>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    {enrollment.protocol.name} (Sürüm {enrollment.protocol.version}.0)
+                  </p>
+                </div>
+                {isYandal && (
+                  <span className="px-2.5 py-1 rounded-lg bg-blue-50 border border-blue-200 text-[11px] font-semibold text-blue-800">
+                    Yan Dal Şartı: {completedDistinctCoursesCount}/{ydpMinCourses} ders · {passedAkts}/{ydpRequiredAkts} AKTS (Havuz: {poolTotalAkts} AKTS)
+                  </span>
+                )}
+              </div>
+
+              {/* 4 Summary KPI Cards */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
+                  <span className="text-slate-500 block">Gerekli Yük</span>
+                  <span className="text-lg font-bold text-slate-900 mt-0.5 block">
+                    {totalRequiredAkts} AKTS
+                  </span>
+                </div>
+                <div className="p-3 rounded-lg bg-emerald-50/70 border border-emerald-200">
+                  <span className="text-emerald-700 block">Geçilen / Muaf</span>
+                  <span className="text-lg font-bold text-emerald-900 mt-0.5 block">
+                    {passedAkts} AKTS
+                  </span>
+                </div>
+                <div className="p-3 rounded-lg bg-amber-50/70 border border-amber-200">
+                  <span className="text-amber-800 block">Bu Dönem Kayıtlı</span>
+                  <span className="text-lg font-bold text-amber-900 mt-0.5 block">
+                    {enrolledAkts > 0 ? `${enrolledAkts} AKTS` : "—"}
+                  </span>
+                </div>
+                <div className="p-3 rounded-lg bg-blue-50/70 border border-blue-200">
+                  <span className="text-blue-800 block">Kalan Yük</span>
+                  <span className="text-lg font-bold text-blue-900 mt-0.5 block">
+                    {remainingAkts} AKTS
+                  </span>
+                </div>
+              </div>
+
+              <details className="rounded-lg border border-slate-200 bg-slate-50/50">
+                <summary className="cursor-pointer px-4 py-2.5 text-xs font-semibold text-blue-700 hover:underline select-none">
+                  Protokol Ders Listesi, Seçmeli Yuvalar ve Muafiyet Durumunu Göster ({enrollment.protocol.items.length + addedOverrides.length} Kalem)
+                </summary>
+                <div className="overflow-x-auto bg-white border-t border-slate-200">
+                  <table className="min-w-full text-left text-xs divide-y divide-slate-100">
+                    <thead className="bg-slate-50 text-slate-600 font-semibold">
+                      <tr>
+                        <th className="px-3 py-2">Sıra</th>
+                        <th className="px-3 py-2">Kod</th>
+                        <th className="px-3 py-2">Ders Adı / Seçmeli Yuvası</th>
+                        <th className="px-3 py-2">AKTS</th>
+                        <th className="px-3 py-2">Not</th>
+                        <th className="px-3 py-2">Durum</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {enrollment.protocol.items.map((item) => {
+                        const course = item.course;
+                        const override = course ? latestOverrideByCourse.get(course.id) : undefined;
+                        const isRemoved = override?.action === "REMOVE";
+                        const matchingAttempts = enrollment.attempts.filter(
+                          (a) => a.protocolItemId === item.id || (course ? a.courseId === course.id : false)
+                        );
+                        const latestAtt = matchingAttempts.find((a) => a.status !== "WITHDRAWN");
+                        const isPassedOrExempt =
+                          latestAtt?.status === "PASSED" || latestAtt?.status === "EXEMPT";
+                        const showAsRemoved = isRemoved && !isPassedOrExempt;
+
+                        let statusText = "Henüz alınmadı";
+                        let gradeText = "—";
+                        let badgeCls = "bg-slate-100 text-slate-600";
+
+                        if (showAsRemoved) {
+                          statusText = "Çıkarıldı (İntibak)";
+                          badgeCls = "bg-slate-200 text-slate-600";
+                        } else if (latestAtt && latestAtt.status !== "ENROLLED") {
+                          gradeText = latestAtt.letterGrade || "—";
+                          if (latestAtt.status === "PASSED") {
+                            statusText = "Geçti";
+                            badgeCls = "bg-emerald-100 text-emerald-800";
+                          } else if (latestAtt.status === "EXEMPT") {
+                            statusText = "Muaf";
+                            badgeCls = "bg-blue-100 text-blue-800";
+                          } else if (latestAtt.status === "FAILED") {
+                            statusText = "Kaldı";
+                            badgeCls = "bg-red-100 text-red-800";
+                          }
+                        } else if (
+                          enrolledProtocolItemIds.has(item.id) ||
+                          (course && enrolledCourseCodes.has(course.code)) ||
+                          latestAtt?.status === "ENROLLED"
+                        ) {
+                          statusText = "Kayıtlı";
+                          badgeCls = "bg-amber-100 text-amber-800";
+                        }
+
+                        return (
+                          <tr key={item.id} className={showAsRemoved ? "opacity-60 bg-slate-50" : ""}>
+                            <td className="px-3 py-2 font-mono text-slate-400">{item.sortOrder}</td>
+                            <td className="px-3 py-2 font-mono font-semibold text-slate-800">
+                              {course?.code || latestAtt?.course.code || "SEÇMELİ"}
+                            </td>
+                            <td className="px-3 py-2 text-slate-800">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="font-medium">
+                                  {course ? course.name : item.slotLabel || "Teknik Seçmeli Ders Yuvası"}
+                                </span>
+                                {item.footnoteNo && (
+                                  <span
+                                    title={PROTOCOL_FOOTNOTES[item.footnoteNo] || ""}
+                                    className="px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-semibold"
+                                  >
+                                    Dipnot {item.footnoteNo}
+                                  </span>
+                                )}
+                              </div>
+                              {!course && latestAtt && (
+                                <div className="text-[11px] text-blue-700">
+                                  Seçilen: {latestAtt.course.code} — {latestAtt.course.name}
+                                </div>
+                              )}
+                            </td>
+                            <td className="px-3 py-2 font-bold text-blue-700">{item.akts}</td>
+                            <td className="px-3 py-2 font-mono font-semibold text-slate-800">{gradeText}</td>
+                            <td className="px-3 py-2">
+                              <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${badgeCls}`}>
+                                {statusText}
+                              </span>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                      {addedOverrides.map((ov) => {
+                        const att = enrollment.attempts.find(
+                          (a) => a.courseId === ov.course.id && a.status !== "WITHDRAWN"
+                        );
+                        return (
+                          <tr key={`add-${ov.course.id}`} className="bg-blue-50/30">
+                            <td className="px-3 py-2 font-mono text-blue-600">+</td>
+                            <td className="px-3 py-2 font-mono font-semibold text-slate-800">{ov.course.code}</td>
+                            <td className="px-3 py-2 text-slate-800">
+                              {ov.course.name}{" "}
+                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-blue-100 text-blue-800 font-semibold">
+                                Ek İntibak
+                              </span>
+                            </td>
+                            <td className="px-3 py-2 font-bold text-blue-700">{ov.course.akts}</td>
+                            <td className="px-3 py-2 font-mono font-semibold text-slate-800">
+                              {att?.letterGrade || "—"}
+                            </td>
+                            <td className="px-3 py-2">
+                              <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-100 text-blue-800">
+                                {att?.status === "PASSED"
+                                  ? "Geçti"
+                                  : att?.status === "EXEMPT"
+                                  ? "Muaf"
+                                  : att?.status === "FAILED"
+                                  ? "Kaldı"
+                                  : att?.status === "ENROLLED"
+                                  ? "Kayıtlı"
+                                  : "Eklendi"}
+                              </span>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                  {protocolFootnotes.length > 0 && (
+                    <div className="p-3 bg-amber-50/60 border-t border-amber-200 text-[11px] text-slate-700 space-y-1">
+                      <div className="font-bold text-amber-900">Dipnot Muafiyet Kuralları:</div>
+                      {protocolFootnotes.map((fn) => (
+                        <div key={fn}>
+                          <strong className="font-mono text-amber-900">[{fn}]</strong>{" "}
+                          {PROTOCOL_FOOTNOTES[fn]}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </details>
+            </div>
+          )}
           <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6">
             <h2 className="text-base font-semibold text-slate-800 flex items-center gap-2 mb-4">
               <BookOpen className="w-5 h-5 text-blue-600" /> Ders Kayıt ve Deneme Geçmişi (Not Girişi)
@@ -261,90 +668,30 @@ export default async function CoordinatorStudentDetailPage({
               Daha önce bölüme kabul edilmiş öğrencilerin geçmiş dönemlerde aldığı dersler ve notlar onay kilidine takılmadan koordinatör tarafından geriye dönük işlenebilir.
             </p>
 
-            <form
-              action={async (formData) => {
-                "use server";
-                if (!enrollment) return;
-                const courseId = formData.get("courseId") as string;
-                const termId = formData.get("termId") as string;
-                const letterGrade = formData.get("letterGrade") as string;
-                const status = formData.get("status") as "PASSED" | "FAILED" | "EXEMPT";
-                await recordRetroactiveAttemptAction(enrollment.id, courseId, termId, letterGrade, status);
-              }}
-              className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 text-xs"
-            >
-              <div className="sm:col-span-2">
-                <label className="block text-slate-600 font-semibold mb-1">Ders</label>
-                <select
-                  name="courseId"
-                  required
-                  className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white outline-none focus:ring-1 focus:ring-blue-600"
-                >
-                  {allCourses.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.code} - {c.name} ({c.akts} AKTS)
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-slate-600 font-semibold mb-1">Alındığı Akademik Dönem</label>
-                <select
-                  name="termId"
-                  required
-                  className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white outline-none focus:ring-1 focus:ring-blue-600"
-                >
-                  {allTerms.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.academicYear} {formatSemester(t.semester)}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-slate-600 font-semibold mb-1">Harf Notu</label>
-                <select
-                  name="letterGrade"
-                  required
-                  defaultValue="AA"
-                  className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white font-bold text-center outline-none focus:ring-1 focus:ring-blue-600"
-                >
-                  <option value="AA">AA (4.00)</option>
-                  <option value="BA">BA (3.50)</option>
-                  <option value="BB">BB (3.00)</option>
-                  <option value="CB">CB (2.50)</option>
-                  <option value="CC">CC (2.00)</option>
-                  <option value="DC">DC (1.50)</option>
-                  <option value="DD">DD (1.00)</option>
-                  <option value="FF">FF (0.00)</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-slate-600 font-semibold mb-1">Başarı Durumu</label>
-                <select
-                  name="status"
-                  required
-                  defaultValue="PASSED"
-                  className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white outline-none focus:ring-1 focus:ring-blue-600"
-                >
-                  <option value="PASSED">GEÇTİ (Başarılı)</option>
-                  <option value="FAILED">KALDI (Başarısız)</option>
-                  <option value="EXEMPT">MUAF (Özel Şartlı)</option>
-                </select>
-              </div>
-
-              <div className="sm:col-span-3 flex items-end">
-                <button
-                  type="submit"
-                  className="w-full sm:w-auto px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded transition flex items-center justify-center gap-1.5 shadow-sm"
-                >
-                  <PlusCircle className="w-4 h-4" /> Geriye Dönük Not Kaydını Sisteme İşle
-                </button>
-              </div>
-            </form>
+            {enrollment && (
+              <RetroactiveAttemptForm
+                enrollmentId={enrollment.id}
+                courses={allCourses.map((c) => ({
+                  id: c.id,
+                  code: c.code,
+                  name: c.name,
+                  akts: c.akts,
+                }))}
+                terms={allTerms.map((t) => ({
+                  id: t.id,
+                  academicYear: t.academicYear,
+                  semester: t.semester,
+                }))}
+                electiveSlots={enrollment.protocol.items
+                  .filter((i) => !i.course)
+                  .map((i) => ({
+                    id: i.id,
+                    label: i.slotLabel || "Teknik Seçmeli Ders Yuvası",
+                    akts: i.akts,
+                    footnoteNo: i.footnoteNo,
+                  }))}
+              />
+            )}
           </div>
 
           {/* Coordinator Course Customization Card */}
@@ -359,70 +706,15 @@ export default async function CoordinatorStudentDetailPage({
                 </p>
               </div>
 
-              <form
-                action={async (formData) => {
-                  "use server";
-                  await addStudentCourseOverrideAction(enrollment.id, formData);
-                }}
-                className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs p-4 bg-slate-50 rounded-lg border border-slate-200"
-              >
-                <div className="sm:col-span-2">
-                  <label className="block text-slate-600 font-semibold mb-1">Katalog Dersi</label>
-                  <select
-                    name="courseId"
-                    required
-                    className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white outline-none focus:ring-1 focus:ring-blue-600"
-                  >
-                    {allCourses.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.code} - {c.name} ({c.akts} AKTS)
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-slate-600 font-semibold mb-1">İşlem</label>
-                  <select
-                    name="action"
-                    required
-                    className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white outline-none focus:ring-1 focus:ring-blue-600"
-                  >
-                    <option value="ADD">Müfredata Ekle</option>
-                    <option value="REMOVE">Müfredattan Çıkar</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-slate-600 font-semibold mb-1">Geçerlilik Tarihi</label>
-                  <input
-                    type="date"
-                    name="effectiveAt"
-                    defaultValue={new Date().toISOString().split("T")[0]}
-                    className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white outline-none focus:ring-1 focus:ring-blue-600"
-                  />
-                </div>
-
-                <div className="sm:col-span-3">
-                  <label className="block text-slate-600 font-semibold mb-1">Gerekçe (Zorunlu)</label>
-                  <input
-                    type="text"
-                    name="reason"
-                    required
-                    placeholder="Örn: Fakülte İntibak Komisyonu kararı ile muaf / ek ders tanımlandı"
-                    className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white outline-none focus:ring-1 focus:ring-blue-600"
-                  />
-                </div>
-
-                <div className="flex items-end">
-                  <button
-                    type="submit"
-                    className="w-full py-1.5 bg-blue-700 hover:bg-blue-800 text-white font-semibold rounded transition shadow-sm"
-                  >
-                    Kaydet
-                  </button>
-                </div>
-              </form>
+              <StudentCourseOverrideForm
+                enrollmentId={enrollment.id}
+                courses={allCourses.map((c) => ({
+                  id: c.id,
+                  code: c.code,
+                  name: c.name,
+                  akts: c.akts,
+                }))}
+              />
 
               {enrollment.courseOverrides.length > 0 && (
                 <div className="divide-y divide-slate-100 text-xs">
@@ -478,62 +770,7 @@ export default async function CoordinatorStudentDetailPage({
               <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wider">
                 Ek Belge Talebi Oluştur
               </h3>
-              <form
-                action={async (formData) => {
-                  "use server";
-                  await createDocumentRequestAction(student.id, formData);
-                }}
-                className="grid grid-cols-1 sm:grid-cols-4 gap-2.5 text-xs"
-              >
-                <div>
-                  <label className="block text-slate-600 font-semibold mb-1">Belge Türü</label>
-                  <select
-                    name="documentType"
-                    required
-                    className="w-full px-2 py-1.5 border border-slate-300 rounded bg-white outline-none focus:ring-1 focus:ring-blue-600"
-                  >
-                    <option value="TRANSCRIPT">ÇAP / YDP Transkripti</option>
-                    <option value="MAIN_GANO_DOCUMENT">Ana Dal GANO Belgesi</option>
-                    <option value="STUDENT_CERTIFICATE">Öğrenci Belgesi</option>
-                    <option value="EXEMPTION_FORM">Muafiyet Dilekçesi</option>
-                    <option value="OTHER">Diğer Resmi Belge</option>
-                  </select>
-                </div>
-                <div className="sm:col-span-2">
-                  <label className="block text-slate-600 font-semibold mb-1">Talep Başlığı</label>
-                  <input
-                    type="text"
-                    name="title"
-                    required
-                    placeholder="Örn: 2026-2027 Güz Sonu Resmi Transkript"
-                    className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white outline-none focus:ring-1 focus:ring-blue-600"
-                  />
-                </div>
-                <div>
-                  <label className="block text-slate-600 font-semibold mb-1">Son Tarih (İsteğe Bağlı)</label>
-                  <input
-                    type="date"
-                    name="dueDate"
-                    className="w-full px-2 py-1.5 border border-slate-300 rounded bg-white outline-none focus:ring-1 focus:ring-blue-600"
-                  />
-                </div>
-                <div className="sm:col-span-3">
-                  <input
-                    type="text"
-                    name="note"
-                    placeholder="Öğrenciye açıklama / yönlendirme notu..."
-                    className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white outline-none focus:ring-1 focus:ring-blue-600"
-                  />
-                </div>
-                <div>
-                  <button
-                    type="submit"
-                    className="w-full py-1.5 bg-amber-600 hover:bg-amber-700 text-white font-semibold rounded transition shadow-sm"
-                  >
-                    Belge İste
-                  </button>
-                </div>
-              </form>
+              <CreateDocumentRequestForm studentId={student.id} />
 
               {student.documentRequests.length > 0 && (
                 <div className="divide-y divide-slate-200 pt-2 text-xs">
@@ -623,45 +860,7 @@ export default async function CoordinatorStudentDetailPage({
                       </a>
 
                       {doc.approvalStatus === "PENDING" && (
-                        <>
-                          <form
-                            action={async () => {
-                              "use server";
-                              await reviewDocumentAction(doc.id, "APPROVED");
-                            }}
-                          >
-                            <button
-                              type="submit"
-                              className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-xs font-medium"
-                            >
-                              Onayla
-                            </button>
-                          </form>
-
-                          <form
-                            action={async (formData) => {
-                              "use server";
-                              const note = (formData.get("note") as string) || "";
-                              await reviewDocumentAction(doc.id, "REJECTED", note);
-                            }}
-                            className="flex items-center gap-1"
-                          >
-                            <input
-                              type="text"
-                              name="note"
-                              required
-                              minLength={3}
-                              placeholder="Ret gerekçesi..."
-                              className="px-2 py-1 border border-slate-300 rounded text-xs outline-none"
-                            />
-                            <button
-                              type="submit"
-                              className="px-2.5 py-1 bg-red-600 hover:bg-red-700 text-white rounded text-xs font-medium"
-                            >
-                              Reddet
-                            </button>
-                          </form>
-                        </>
+                        <DocumentReviewActions docId={doc.id} compact />
                       )}
                     </div>
                   </div>
@@ -815,69 +1014,18 @@ export default async function CoordinatorStudentDetailPage({
                       : "Ana daldan mezuniyet henüz doğrulanmadı (ÇAP m.8(1)(ç) / YDP m.7(8))."}
                   </span>
                 </div>
-                <form
-                  action={async () => {
-                    "use server";
-                    await toggleAnaDalGraduatedAction(enrollment.id, !enrollment.anaDalGraduated);
-                  }}
-                >
-                  <button
-                    type="submit"
-                    className={`px-2.5 py-1 rounded font-semibold border transition shrink-0 ${
-                      enrollment.anaDalGraduated
-                        ? "bg-emerald-100 text-emerald-800 border-emerald-300"
-                        : "bg-white text-slate-700 border-slate-300 hover:bg-slate-100"
-                    }`}
-                  >
-                    {enrollment.anaDalGraduated ? "Mezun Onaylı ✓" : "Mezun Onayla"}
-                  </button>
-                </form>
+                <ToggleAnaDalGraduatedButton
+                  enrollmentId={enrollment.id}
+                  anaDalGraduated={enrollment.anaDalGraduated}
+                />
               </div>
 
-              <form
-                action={async (formData) => {
-                  "use server";
-                  const newStatus = formData.get("newStatus") as string;
-                  const reasonNote = formData.get("reasonNote") as string;
-                  await executeAdminDecisionAction(enrollment.id, newStatus, reasonNote);
-                }}
-                className="space-y-3 text-xs"
-              >
-                <div>
-                  <label className="block text-slate-600 font-semibold mb-1">Öğrenci Kayıt Durumu</label>
-                  <select
-                    name="newStatus"
-                    defaultValue={enrollment.status}
-                    required
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white font-medium outline-none focus:ring-1 focus:ring-blue-600"
-                  >
-                    <option value="ACTIVE">Aktif (Öğrenim devam ediyor)</option>
-                    <option value="FROZEN">Donduruldu (Mazeret/Dönem İzni - m.9(ç))</option>
-                    <option value="REMOVED">Kayıt Silindi (İlişik Kesildi - m.9(d)/(e))</option>
-                    <option value="COMPLETED">Mezun / Sertifika Hak Kazandı (ÇAP m.8 / YDP m.7(8))</option>
-                    <option value="WITHDRAWN">Kendi İsteğiyle Ayrıldı (m.9(a))</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-slate-600 font-semibold mb-1">Dayanak ve Gerekçe Notu</label>
-                  <textarea
-                    name="reasonNote"
-                    rows={2}
-                    required
-                    placeholder="Örn: 2026/14 sayılı Fakülte Yönetim Kurulu kararı uyarınca..."
-                    defaultValue={enrollment.statusReason || ""}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white outline-none focus:ring-1 focus:ring-blue-600"
-                  />
-                </div>
-
-                <button
-                  type="submit"
-                  className="w-full py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-lg transition shadow-sm"
-                >
-                  İdari Kararı Kaydet ve Uygula
-                </button>
-              </form>
+              <AdminDecisionForm
+                enrollmentId={enrollment.id}
+                currentStatus={enrollment.status}
+                currentReason={enrollment.statusReason}
+                isYandal={isYandal}
+              />
             </div>
           )}
 
@@ -890,32 +1038,14 @@ export default async function CoordinatorStudentDetailPage({
               Bu not yalnızca koordinatör tarafından görülebilir; öğrenci paneline hiçbir şekilde yansımaz.
             </p>
 
-            <form
-              action={async (formData) => {
-                "use server";
-                const note = formData.get("coordinatorNote") as string;
-                await updateCoordinatorNoteAction(student.id, note);
-              }}
-              className="space-y-2 text-xs"
-            >
-              <textarea
-                name="coordinatorNote"
-                rows={3}
-                defaultValue={student.coordinatorNote || ""}
-                placeholder="Öğrenci hakkında özel danışmanlık notları..."
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-amber-50/50 outline-none focus:ring-1 focus:ring-amber-500"
-              />
-              <button
-                type="submit"
-                className="w-full py-1.5 bg-slate-800 hover:bg-slate-900 text-white font-semibold rounded-lg transition flex items-center justify-center gap-1 shadow-sm"
-              >
-                <Save className="w-3.5 h-3.5" /> Özel Notu Kaydet
-              </button>
-            </form>
+            <CoordinatorNoteForm
+              studentId={student.id}
+              defaultNote={student.coordinatorNote}
+            />
           </div>
 
           {/* Messages Card */}
-          <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6 flex flex-col h-[400px]">
+          <div id="mesajlar" className="bg-white rounded-xl border border-slate-200 shadow-sm p-6 flex flex-col h-[400px]">
             <h2 className="text-base font-semibold text-slate-800 flex items-center gap-2 mb-3">
               <MessageSquare className="w-5 h-5 text-purple-600" /> Öğrenci ile Yazışma
             </h2>
@@ -957,36 +1087,12 @@ export default async function CoordinatorStudentDetailPage({
               )}
             </div>
 
-            <form
-              action={async (formData) => {
-                "use server";
-                await sendMessageWithAttachmentAction(formData);
-              }}
-              className="mt-3 space-y-2"
-            >
-              <input type="hidden" name="targetStudentId" value={student.id} />
-              <input type="hidden" name="subject" value="Danışmanlık Yazışması" />
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  name="message"
-                  placeholder="Öğrenciye mesaj yazın..."
-                  className="flex-1 px-3 py-1.5 border border-slate-300 rounded-lg text-xs outline-none focus:ring-1 focus:ring-blue-600"
-                />
-                <button
-                  type="submit"
-                  className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold"
-                >
-                  Gönder
-                </button>
-              </div>
-              <input
-                type="file"
-                name="attachment"
-                accept=".pdf,.docx,.png,.jpg,.jpeg"
-                className="w-full text-[11px] text-slate-500 file:mr-2 file:py-1 file:px-2 file:rounded file:border-0 file:text-[10px] file:font-semibold file:bg-slate-100 file:text-slate-700 hover:file:bg-slate-200"
-              />
-            </form>
+            <MessageComposerForm
+              targetStudentId={student.id}
+              subject="Danışmanlık Yazışması"
+              placeholder="Öğrenciye mesaj yazın..."
+              variant="coordinator"
+            />
           </div>
 
           {/* Archival: Soft-delete only (no records ever physically deleted) */}

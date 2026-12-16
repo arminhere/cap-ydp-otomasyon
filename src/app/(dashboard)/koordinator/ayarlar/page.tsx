@@ -1,113 +1,24 @@
 import { db } from "@/lib/db";
-import { Settings, Shield, History } from "lucide-react";
-import { revalidatePath } from "next/cache";
-import { logAudit } from "@/lib/audit";
-import { requireUserWithRole } from "@/lib/session";
-import { RULE_KEY_LABELS } from "@/lib/labels";
-import { ProgramRuleUpdateForm } from "@/components/ActionFeedbackForms";
-
-type ProgramRuleUpdateResult = {
-  success?: boolean;
-  error?: string;
-  ruleLabel?: string;
-  oldValue?: number;
-  newValue?: number;
-  version?: number;
-  sourceArticle?: string;
-  reason?: string;
-};
-
-async function updateProgramRuleAction(
-  formData: FormData
-): Promise<ProgramRuleUpdateResult> {
-  "use server";
-  const actor = await requireUserWithRole(["COORDINATOR"]);
-  const ruleId = ((formData.get("ruleId") as string | null) || "").trim();
-  const val = parseFloat(formData.get("value") as string);
-  const reason =
-    ((formData.get("reason") as string | null) || "").trim() ||
-    "Senato kararı güncellemesi";
-
-  if (!ruleId || !Number.isFinite(val) || val <= 0) {
-    return { error: "Lütfen 0'dan büyük geçerli bir sayısal değer giriniz." };
-  }
-
-  const before = await db.programRule.findUnique({ where: { id: ruleId } });
-  if (!before) {
-    return { error: "Güncellenecek kural kaydı bulunamadı." };
-  }
-  if (before.ruleKey.includes("GANO") && val > 4) {
-    return { error: "GANO kuralları 4.00'ten büyük olamaz." };
-  }
-
-  // 1. Update active rule with incremented version
-  const nextVersion = (before.version ?? 1) + 1;
-  await db.programRule.update({
-    where: { id: before.id },
-    data: {
-      value: val,
-      version: nextVersion,
-      effectiveFrom: new Date(),
-    },
-  });
-
-  // 2. Persist historical version archive (Directive L61)
-  await db.programRuleHistory.create({
-    data: {
-      ruleId: before.id,
-      programId: before.programId,
-      ruleKey: before.ruleKey,
-      oldValue: before.value,
-      newValue: val,
-      version: nextVersion,
-      sourceArticle: before.sourceArticle,
-      changedBy: actor.id,
-      reason,
-    },
-  });
-
-  // 3. Log to audit trail
-  await logAudit({
-    actorId: actor.id,
-    action: "UPDATE_PROGRAM_RULE",
-    entityType: "ProgramRule",
-    entityId: before.id,
-    before: { value: before.value, version: before.version },
-    after: {
-      value: val,
-      version: nextVersion,
-      sourceArticle: before.sourceArticle,
-      reason,
-    },
-  });
-
-  revalidatePath("/koordinator/ayarlar");
-  revalidatePath("/koordinator");
-  revalidatePath("/bolum-baskani/genel-bakis");
-  revalidatePath("/ogrenci/ilerleme");
-  revalidatePath("/yonergeler");
-
-  return {
-    success: true,
-    ruleLabel: RULE_KEY_LABELS[before.ruleKey] || before.description,
-    oldValue: before.value,
-    newValue: val,
-    version: nextVersion,
-    sourceArticle: before.sourceArticle,
-    reason,
-  };
-}
+import { Settings, Shield, History, PlusCircle } from "lucide-react";
+import { INTEGER_RULE_KEYS, RULE_KEY_LABELS } from "@/lib/labels";
+import { CreateProgramRuleForm, ProgramRuleUpdateForm } from "@/components/ActionFeedbackForms";
+import { updateProgramRuleAction } from "@/actions/ruleActions";
 
 export default async function CoordinatorSettingsPage() {
-  const rules = await db.programRule.findMany({
-    include: { program: true },
-    orderBy: { ruleKey: "asc" },
-  });
-
-  const ruleHistories = await db.programRuleHistory.findMany({
-    orderBy: { createdAt: "desc" },
-    take: 20,
-  });
+  const [rules, ruleHistories, programs] = await Promise.all([
+    db.programRule.findMany({
+      include: { program: true },
+      orderBy: { ruleKey: "asc" },
+    }),
+    db.programRuleHistory.findMany({
+      orderBy: { createdAt: "desc" },
+      take: 20,
+    }),
+    db.program.findMany({
+      where: { isActive: true },
+      orderBy: { code: "asc" },
+    }),
+  ]);
 
   return (
     <div className="space-y-6">
@@ -150,11 +61,24 @@ export default async function CoordinatorSettingsPage() {
                 ruleId={rule.id}
                 ruleKey={rule.ruleKey}
                 defaultValue={Number(rule.value.toFixed(2))}
+                defaultSourceArticle={rule.sourceArticle}
+                isIntegerRule={INTEGER_RULE_KEYS.has(rule.ruleKey)}
                 onUpdate={updateProgramRuleAction}
               />
             </div>
           ))}
         </div>
+
+        <details className="pt-4 border-t border-slate-100">
+          <summary className="cursor-pointer text-xs font-semibold text-emerald-700 hover:underline inline-flex items-center gap-1.5 select-none">
+            <PlusCircle className="w-4 h-4" /> Yeni Yönerge Kuralı Tanımla
+          </summary>
+          <div className="mt-3 p-4 rounded-lg bg-slate-50 border border-slate-200">
+            <CreateProgramRuleForm
+              programs={programs.map((p) => ({ id: p.id, name: p.name }))}
+            />
+          </div>
+        </details>
       </div>
 
       {/* Historical Rule Version Archive */}

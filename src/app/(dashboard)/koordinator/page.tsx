@@ -14,7 +14,11 @@ export default async function CoordinatorPanoPage() {
 
   // 1. Fetch pending approvals (transcripts, course forms, petitions)
   const pendingDocs = await db.document.findMany({
-    where: { approvalStatus: "PENDING" },
+    where: {
+      approvalStatus: "PENDING",
+      documentType: { not: "MESSAGE_ATTACHMENT" },
+      NOT: { label: { startsWith: "Mesaj Eki:" } },
+    },
     include: { student: true },
     orderBy: { uploadedAt: "desc" },
     take: 5,
@@ -81,7 +85,7 @@ export default async function CoordinatorPanoPage() {
     if (!enrollment) continue;
 
     const progType = enrollment.program.type === "CAP" ? "ÇAP" : "Yan Dal";
-    const statusLabel = formatEnrollmentStatus(enrollment.status);
+    const statusLabel = formatEnrollmentStatus(enrollment.status, enrollment.program.type);
 
     // Dynamic rule evaluation based on official regulations
     const applicableRules = enrollment.program.type === "YANDAL" ? ydpRules : capRules;

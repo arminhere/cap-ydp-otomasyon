@@ -199,6 +199,13 @@ async function main() {
       description: "Ana dal mezuniyeti sonrası Yan Dal tamamlama azami ek yarıyıl sayısı",
       sourceArticle: "YDP m.7(9)",
     },
+    {
+      programId: yandalProgram.id,
+      ruleKey: "YANDAL_LOW_GANO_CONSECUTIVE_TERMS",
+      value: 2,
+      description: "Yan Dal program GANO'sunun alt sınırın altında kalabileceği ardışık dönem limiti",
+      sourceArticle: "YDP m.7(6)",
+    },
   ];
 
   for (const r of ruleDefs) {

@@ -1,6 +1,10 @@
 import { db } from "@/lib/db";
-import { BookOpen, Layers, CheckCircle, PlusCircle, Power, Check, AlertCircle } from "lucide-react";
-import { createCourseAction, toggleCourseActiveAction, updateCourseAction } from "@/actions/courseActions";
+import { BookOpen, Layers, CheckCircle, PlusCircle } from "lucide-react";
+import {
+  CreateCatalogCourseForm,
+  ToggleCourseActiveButton,
+  UpdateCatalogCourseForm,
+} from "@/components/InteractiveActionForms";
 import { PROTOCOL_FOOTNOTES } from "@/lib/labels";
 
 export default async function CoordinatorProtocolsPage() {
@@ -147,54 +151,7 @@ export default async function CoordinatorProtocolsPage() {
           <h3 className="text-xs font-bold text-slate-800 mb-3 flex items-center gap-1.5 uppercase tracking-wider">
             <PlusCircle className="w-4 h-4 text-emerald-600" /> Kataloğa Yeni Ders Ekle
           </h3>
-          <form
-            action={async (formData) => {
-              "use server";
-              await createCourseAction(formData);
-            }}
-            className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3 text-xs"
-          >
-            <div>
-              <label className="block text-slate-600 font-semibold mb-1">Ders Kodu</label>
-              <input
-                type="text"
-                name="code"
-                required
-                placeholder="Örn: 3301780"
-                className="w-full px-2.5 py-1.5 border border-slate-300 rounded font-mono uppercase bg-white outline-none focus:ring-1 focus:ring-blue-600"
-              />
-            </div>
-            <div className="md:col-span-2">
-              <label className="block text-slate-600 font-semibold mb-1">Ders Adı</label>
-              <input
-                type="text"
-                name="name"
-                required
-                placeholder="Örn: Bulut Bilişim ve Dağıtık Sistemler"
-                className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white outline-none focus:ring-1 focus:ring-blue-600"
-              />
-            </div>
-            <div>
-              <label className="block text-slate-600 font-semibold mb-1">AKTS Kredisi</label>
-              <input
-                type="number"
-                name="akts"
-                required
-                min={1}
-                max={30}
-                defaultValue={4}
-                className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white text-center font-bold outline-none focus:ring-1 focus:ring-blue-600"
-              />
-            </div>
-            <div className="flex items-end">
-              <button
-                type="submit"
-                className="w-full py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded transition flex items-center justify-center gap-1 shadow-sm"
-              >
-                <PlusCircle className="w-3.5 h-3.5" /> Ekle
-              </button>
-            </div>
-          </form>
+          <CreateCatalogCourseForm />
         </div>
 
         {/* Course Grid */}
@@ -225,24 +182,7 @@ export default async function CoordinatorProtocolsPage() {
                   <span className="px-2 py-0.5 bg-slate-50 border border-slate-200 rounded font-bold text-slate-700">
                     {c.akts} AKTS
                   </span>
-                  <form
-                    action={async () => {
-                      "use server";
-                      await toggleCourseActiveAction(c.id);
-                    }}
-                  >
-                    <button
-                      type="submit"
-                      title={c.isActive ? "Dersi Pasife Al" : "Dersi Aktifleştir"}
-                      className={`p-1.5 rounded border transition ${
-                        c.isActive
-                          ? "text-slate-500 hover:text-red-600 hover:bg-red-50 border-slate-200"
-                          : "text-emerald-700 hover:bg-emerald-100 border-emerald-300 bg-emerald-50"
-                      }`}
-                    >
-                      <Power className="w-3.5 h-3.5" />
-                    </button>
-                  </form>
+                  <ToggleCourseActiveButton courseId={c.id} isActive={c.isActive} />
                 </div>
               </div>
 
@@ -250,39 +190,11 @@ export default async function CoordinatorProtocolsPage() {
                 <summary className="cursor-pointer text-[11px] font-semibold text-blue-700 hover:underline select-none">
                   Düzenle
                 </summary>
-                <form
-                  action={async (formData) => {
-                    "use server";
-                    await updateCourseAction(c.id, formData);
-                  }}
-                  className="mt-2 space-y-2"
-                >
-                  <input
-                    type="text"
-                    name="name"
-                    required
-                    defaultValue={c.name}
-                    className="w-full px-2 py-1 border border-slate-300 rounded text-xs bg-white outline-none focus:ring-1 focus:ring-blue-600"
-                  />
-                  <div className="flex items-center gap-2">
-                    <label className="text-[11px] text-slate-500">AKTS:</label>
-                    <input
-                      type="number"
-                      name="akts"
-                      min={1}
-                      max={30}
-                      required
-                      defaultValue={c.akts}
-                      className="w-16 px-2 py-1 border border-slate-300 rounded text-xs text-center font-bold bg-white outline-none focus:ring-1 focus:ring-blue-600"
-                    />
-                    <button
-                      type="submit"
-                      className="ml-auto px-2.5 py-1 bg-blue-700 hover:bg-blue-800 text-white rounded text-[11px] font-semibold transition"
-                    >
-                      Kaydet
-                    </button>
-                  </div>
-                </form>
+                <UpdateCatalogCourseForm
+                  courseId={c.id}
+                  defaultName={c.name}
+                  defaultAkts={c.akts}
+                />
               </details>
             </div>
           ))}

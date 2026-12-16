@@ -9,9 +9,18 @@ import { logAudit } from "@/lib/audit";
 const createCourseSchema = z.object({
   code: z.string().min(3, "Ders kodu en az 3 karakter olmalıdır."),
   name: z.string().min(3, "Ders adı en az 3 karakter olmalıdır."),
-  akts: z.coerce.number().min(1, "AKTS en az 1 olmalıdır.").max(30),
-  theoryHours: z.coerce.number().min(0).default(3),
-  practiceHours: z.coerce.number().min(0).default(0),
+  akts: z.coerce
+    .number({ invalid_type_error: "AKTS değeri sayı olmalıdır." })
+    .min(1, "AKTS en az 1 olmalıdır.")
+    .max(30, "AKTS en fazla 30 olabilir."),
+  theoryHours: z.coerce
+    .number({ invalid_type_error: "Teori saati sayı olmalıdır." })
+    .min(0, "Teori saati negatif olamaz.")
+    .default(3),
+  practiceHours: z.coerce
+    .number({ invalid_type_error: "Uygulama saati sayı olmalıdır." })
+    .min(0, "Uygulama saati negatif olamaz.")
+    .default(0),
 });
 
 export async function createCourseAction(formData: FormData) {
@@ -91,9 +100,20 @@ export async function toggleCourseActiveAction(courseId: string) {
 
 const updateCourseSchema = z.object({
   name: z.string().min(3, "Ders adı en az 3 karakter olmalıdır."),
-  akts: z.coerce.number().min(1, "AKTS en az 1 olmalıdır.").max(30),
-  theoryHours: z.coerce.number().min(0).max(20).optional(),
-  practiceHours: z.coerce.number().min(0).max(20).optional(),
+  akts: z.coerce
+    .number({ invalid_type_error: "AKTS değeri sayı olmalıdır." })
+    .min(1, "AKTS en az 1 olmalıdır.")
+    .max(30, "AKTS en fazla 30 olabilir."),
+  theoryHours: z.coerce
+    .number({ invalid_type_error: "Teori saati sayı olmalıdır." })
+    .min(0, "Teori saati negatif olamaz.")
+    .max(20, "Teori saati en fazla 20 olabilir.")
+    .optional(),
+  practiceHours: z.coerce
+    .number({ invalid_type_error: "Uygulama saati sayı olmalıdır." })
+    .min(0, "Uygulama saati negatif olamaz.")
+    .max(20, "Uygulama saati en fazla 20 olabilir.")
+    .optional(),
 });
 
 export async function updateCourseAction(courseId: string, formData: FormData) {
@@ -130,8 +150,18 @@ export async function updateCourseAction(courseId: string, formData: FormData) {
     action: "UPDATE_CATALOG_COURSE",
     entityType: "Course",
     entityId: courseId,
-    before: { name: before.name, akts: before.akts },
-    after: { name: updated.name, akts: updated.akts },
+    before: {
+      name: before.name,
+      akts: before.akts,
+      theoryHours: before.theoryHours,
+      practiceHours: before.practiceHours,
+    },
+    after: {
+      name: updated.name,
+      akts: updated.akts,
+      theoryHours: updated.theoryHours,
+      practiceHours: updated.practiceHours,
+    },
   });
 
   revalidatePath("/koordinator/protokoller");
@@ -140,7 +170,9 @@ export async function updateCourseAction(courseId: string, formData: FormData) {
 
 const overrideSchema = z.object({
   courseId: z.string().min(1, "Ders seçiniz."),
-  action: z.enum(["ADD", "REMOVE"]),
+  action: z.enum(["ADD", "REMOVE"], {
+    errorMap: () => ({ message: "Geçerli bir intibak işlemi (Ekle/Çıkar) seçiniz." }),
+  }),
   reason: z.string().min(3, "Gerekçe en az 3 karakter olmalıdır."),
   effectiveAt: z.string().optional(),
 });
@@ -168,6 +200,22 @@ export async function addStudentCourseOverrideAction(
   });
   if (!enrollment) {
     return { error: "Program kaydı bulunamadı." };
+  }
+
+  if (parsed.data.action === "REMOVE") {
+    const completedAttempt = await db.courseAttempt.findFirst({
+      where: {
+        enrollmentId,
+        courseId: parsed.data.courseId,
+        status: { in: ["PASSED", "EXEMPT"] },
+      },
+    });
+    if (completedAttempt) {
+      return {
+        error:
+          "Daha önce geçilmiş veya muaf olunmuş bir ders müfredattan çıkarılamaz; geçmiş başarılar ve AKTS korunur.",
+      };
+    }
   }
 
   const effectiveDate = parsed.data.effectiveAt

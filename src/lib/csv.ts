@@ -7,9 +7,20 @@ export const csvStudentRowSchema = z.object({
   mainStudentNo: z.string().min(5, "Ana dal öğrenci no en az 5 karakter olmalıdır."),
   programStudentNo: z.string().min(5, "Program öğrenci no en az 5 karakter olmalıdır."),
   advisorName: z.string().min(2, "Danışman adı zorunludur."),
-  admissionSemester: z.coerce.number().int().min(1).max(8),
-  admissionGano: z.coerce.number().min(0).max(4),
-  admissionType: z.enum(["ASIL", "YEDEK"]).default("ASIL"),
+  admissionSemester: z.coerce
+    .number({ invalid_type_error: "Kabul yarıyılı sayı olmalıdır." })
+    .int("Kabul yarıyılı tam sayı olmalıdır.")
+    .min(1, "Kabul yarıyılı en az 1 olmalıdır.")
+    .max(8, "Kabul yarıyılı en fazla 8 olabilir."),
+  admissionGano: z.coerce
+    .number({ invalid_type_error: "Kabul GANO sayı olmalıdır." })
+    .min(0, "Kabul GANO en az 0.00 olmalıdır.")
+    .max(4, "Kabul GANO en fazla 4.00 olabilir."),
+  admissionType: z
+    .enum(["ASIL", "YEDEK"], {
+      errorMap: () => ({ message: "Kabul türü ASIL veya YEDEK olmalıdır." }),
+    })
+    .default("ASIL"),
 });
 
 export type CsvStudentRow = z.infer<typeof csvStudentRowSchema>;
@@ -27,8 +38,86 @@ const EXPECTED_HEADERS = [
 ] as const;
 
 /**
- * Parses a UTF-8 CSV file containing student rows (supports comma or semicolon delimiters
- * and strips optional UTF-8 BOM).
+ * Detects delimiter (';' vs ',') from the first CSV line outside double quotes.
+ */
+function detectDelimiter(headerLine: string): string {
+  let inQuotes = false;
+  let hasSemicolon = false;
+  let hasComma = false;
+
+  for (let i = 0; i < headerLine.length; i++) {
+    const ch = headerLine[i];
+    if (ch === '"') {
+      if (inQuotes && headerLine[i + 1] === '"') {
+        i++;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (!inQuotes) {
+      if (ch === ";") hasSemicolon = true;
+      else if (ch === ",") hasComma = true;
+      else if (ch === "\n" || ch === "\r") break;
+    }
+  }
+
+  return hasSemicolon && !hasComma ? ";" : ",";
+}
+
+/**
+ * RFC 4180 compliant CSV parser supporting quoted fields, embedded delimiters/newlines,
+ * and escaped double-quotes ("").
+ */
+function parseCsvRecords(text: string, delimiter: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let field = "";
+  let inQuotes = false;
+
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+
+    if (inQuotes) {
+      if (ch === '"') {
+        if (text[i + 1] === '"') {
+          field += '"';
+          i++;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        field += ch;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === delimiter) {
+      row.push(field.trim());
+      field = "";
+    } else if (ch === "\r" || ch === "\n") {
+      if (ch === "\r" && text[i + 1] === "\n") {
+        i++;
+      }
+      row.push(field.trim());
+      field = "";
+      if (row.some((c) => c.length > 0)) {
+        rows.push(row);
+      }
+      row = [];
+    } else {
+      field += ch;
+    }
+  }
+
+  row.push(field.trim());
+  if (row.some((c) => c.length > 0)) {
+    rows.push(row);
+  }
+
+  return rows;
+}
+
+/**
+ * Parses a UTF-8 CSV file containing student rows (supports RFC 4180 quoted fields,
+ * comma or semicolon delimiters, and strips optional UTF-8 BOM).
  */
 export function parseStudentsCsv(csvText: string): {
   validRows: CsvStudentRow[];
@@ -39,23 +128,17 @@ export function parseStudentsCsv(csvText: string): {
     return { validRows: [], errors: ["CSV dosyası boş."] };
   }
 
-  const lines = cleaned
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter((l) => l.length > 0);
+  const delimiter = detectDelimiter(cleaned);
+  const records = parseCsvRecords(cleaned, delimiter);
 
-  if (lines.length < 2) {
+  if (records.length < 2) {
     return {
       validRows: [],
       errors: ["CSV dosyası başlık satırı ve en az bir öğrenci satırı içermelidir."],
     };
   }
 
-  const headerLine = lines[0];
-  const delimiter =
-    headerLine.includes(";") && !headerLine.includes(",") ? ";" : ",";
-
-  const headers = headerLine.split(delimiter).map((h) => h.trim());
+  const headers = records[0];
   const missingHeaders = EXPECTED_HEADERS.filter((h) => !headers.includes(h));
   if (missingHeaders.length > 0) {
     return {
@@ -67,8 +150,8 @@ export function parseStudentsCsv(csvText: string): {
   const validRows: CsvStudentRow[] = [];
   const errors: string[] = [];
 
-  for (let i = 1; i < lines.length; i++) {
-    const rawCols = lines[i].split(delimiter).map((c) => c.trim());
+  for (let i = 1; i < records.length; i++) {
+    const rawCols = records[i];
     const rowObj: Record<string, string> = {};
     headers.forEach((h, idx) => {
       rowObj[h] = rawCols[idx] ?? "";

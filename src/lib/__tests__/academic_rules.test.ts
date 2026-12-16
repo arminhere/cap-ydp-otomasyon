@@ -157,5 +157,87 @@ test("Academic Rules Evaluation: ÇAP and YDP Regulation Compliance", () => {
     defaultRules
   );
   assert.equal(invalidGanoRes.length, 0);
+
+  // 10. YDP m.7(9): YANDAL_MAX_EXTRA_TERMS emits Sarı advisory & Kırmızı when exceeded
+  const ydpGraduatedWithinLimit = evaluateStudentRules(
+    {
+      status: "ACTIVE",
+      anaDalGraduated: true,
+      extraTermsAfterAnaDal: 1,
+      program: { type: "YANDAL" },
+      termStatuses: [{ mainGano: 3.10, programGano: 2.90 }],
+    },
+    { ...defaultRules, YANDAL_MAX_EXTRA_TERMS: 2 }
+  );
+  assert.equal(ydpGraduatedWithinLimit.length, 1);
+  assert.equal(ydpGraduatedWithinLimit[0].level, "Sarı");
+  assert.equal(ydpGraduatedWithinLimit[0].sourceArticle, "YDP m.7(9)");
+
+  const ydpGraduatedExceeded = evaluateStudentRules(
+    {
+      status: "ACTIVE",
+      anaDalGraduated: true,
+      extraTermsAfterAnaDal: 3,
+      program: { type: "YANDAL" },
+      termStatuses: [{ mainGano: 3.10, programGano: 2.90 }],
+    },
+    { ...defaultRules, YANDAL_MAX_EXTRA_TERMS: 2 }
+  );
+  assert.equal(ydpGraduatedExceeded.length, 1);
+  assert.equal(ydpGraduatedExceeded[0].level, "Kırmızı");
+  assert.equal(ydpGraduatedExceeded[0].sourceArticle, "YDP m.7(9)");
+
+  // 11. Configurable YANDAL_LOW_GANO_CONSECUTIVE_TERMS = 3 keeps 2 low terms Sarı and 3rd Kırmızı
+  const customConsecRules: RuleMap = {
+    ...defaultRules,
+    YANDAL_LOW_GANO_CONSECUTIVE_TERMS: 3,
+  };
+  const ydpTwoLowUnderThreeLimit = evaluateStudentRules(
+    ydpTwoLowProg,
+    customConsecRules
+  );
+  assert.equal(ydpTwoLowUnderThreeLimit.length, 1);
+  assert.equal(ydpTwoLowUnderThreeLimit[0].level, "Sarı");
+
+  const ydpThreeLowUnderThreeLimit = evaluateStudentRules(
+    {
+      status: "ACTIVE",
+      emptyTermStreak: 0,
+      program: { type: "YANDAL" },
+      termStatuses: [
+        { mainGano: 2.80, programGano: 1.70 },
+        { mainGano: 2.85, programGano: 1.85 },
+        { mainGano: 2.90, programGano: 1.95 },
+      ],
+    },
+    customConsecRules
+  );
+  assert.equal(ydpThreeLowUnderThreeLimit.length, 1);
+  assert.equal(ydpThreeLowUnderThreeLimit[0].level, "Kırmızı");
+
+  // 12. ÇAP GANO_WARNING_MARGIN proximity alert fires in [2.72, 2.87) and clears >= 2.87
+  const capNearDismissal = evaluateStudentRules(
+    {
+      status: "ACTIVE",
+      emptyTermStreak: 0,
+      program: { type: "CAP" },
+      termStatuses: [{ mainGano: 2.80 }],
+    },
+    { ...defaultRules, GANO_WARNING_MARGIN: 0.15 }
+  );
+  assert.equal(capNearDismissal.length, 1);
+  assert.equal(capNearDismissal[0].level, "Sarı");
+  assert.ok(capNearDismissal[0].text.includes("2.72"));
+
+  const capComfortableGano = evaluateStudentRules(
+    {
+      status: "ACTIVE",
+      emptyTermStreak: 0,
+      program: { type: "CAP" },
+      termStatuses: [{ mainGano: 2.95 }],
+    },
+    { ...defaultRules, GANO_WARNING_MARGIN: 0.15 }
+  );
+  assert.equal(capComfortableGano.length, 0);
 });
 
