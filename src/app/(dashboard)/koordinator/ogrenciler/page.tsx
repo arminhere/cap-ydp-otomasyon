@@ -143,7 +143,14 @@ export default async function CoordinatorStudentsPage() {
                       </Link>
                     )}
                   </div>
-                  <div className="text-xs text-slate-400">{s.user.email}</div>
+                  <div className="text-xs text-slate-400 flex flex-wrap items-center gap-1.5">
+                    <span>{s.user.email}</span>
+                    {s.user.status === "DISABLED" && (
+                      <span className="px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 font-semibold text-[10px]">
+                        Hesap Pasif
+                      </span>
+                    )}
+                  </div>
                 </td>
                 <td className="px-6 py-4 text-slate-600">{s.homeDepartment.name}</td>
                 <td className="px-6 py-4">

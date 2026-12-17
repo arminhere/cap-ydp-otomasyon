@@ -311,13 +311,18 @@ export default async function CoordinatorStudentDetailPage({
             {student.firstName[0]}{student.lastName[0]}
           </div>
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-xl font-bold text-slate-900">
                 {student.firstName} {student.lastName}
               </h1>
               <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold border ${statusBadge.bg}`}>
                 {statusBadge.label}
               </span>
+              {student.user.status === "DISABLED" && (
+                <span className="px-2.5 py-0.5 rounded-full text-xs font-bold border bg-slate-200 text-slate-700 border-slate-300">
+                  Hesap Pasif (Giriş Kapalı)
+                </span>
+              )}
             </div>
             <p className="text-sm text-slate-500 mt-0.5">
               {isYandal ? "Yan Dal No:" : "ÇAP No:"}{" "}
@@ -1100,17 +1105,25 @@ export default async function CoordinatorStudentDetailPage({
             <h2 className="text-sm font-semibold text-amber-800 flex items-center gap-1.5">
               <AlertTriangle className="w-4 h-4 text-amber-600" /> Kayıt Arşivleme (Pasife Alma)
             </h2>
-            <p className="text-[11px] text-slate-500 leading-relaxed">
-              Yönerge gereği hiçbir akademik kayıt fiziksel olarak silinmez. Bu işlem öğrenci hesabını pasife alır, program kaydını sonlandırır ve tüm geçmişi denetim günlüğünde korur.
-            </p>
-            <div className="pt-1">
-              <DeleteStudentButton
-                studentId={student.id}
-                studentName={`${student.firstName} ${student.lastName}`}
-                redirectTo="/koordinator/ogrenciler"
-                variant="card"
-              />
-            </div>
+            {student.user.status === "DISABLED" ? (
+              <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-900 leading-relaxed">
+                Bu öğrencinin hesabı şu anda <strong>pasif (arşivde)</strong> durumdadır ve sisteme girişi kapalıdır. Hatalı işlem veya kurul kararı ile geri almak için yukarıdaki <strong>İdari Karar ve Durum Yönetimi</strong> kartından durumu gerekçesiyle <strong>Aktif</strong> (veya <strong>Donduruldu</strong>) olarak güncelleyebilirsiniz.
+              </div>
+            ) : (
+              <>
+                <p className="text-[11px] text-slate-500 leading-relaxed">
+                  Yönerge gereği hiçbir akademik kayıt fiziksel olarak silinmez. Bu işlem öğrenci hesabını pasife alır, program kaydını sonlandırır ve tüm geçmişi denetim günlüğünde korur.
+                </p>
+                <div className="pt-1">
+                  <DeleteStudentButton
+                    studentId={student.id}
+                    studentName={`${student.firstName} ${student.lastName}`}
+                    redirectTo="/koordinator/ogrenciler"
+                    variant="card"
+                  />
+                </div>
+              </>
+            )}
           </div>
         </div>
       </div>

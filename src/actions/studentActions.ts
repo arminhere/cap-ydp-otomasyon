@@ -264,7 +264,10 @@ export async function executeAdminDecisionAction(
 
   const enrollment = await db.programEnrollment.findUnique({
     where: { id: enrollmentId },
-    include: { student: true, program: true },
+    include: {
+      student: { include: { user: true } },
+      program: true,
+    },
   });
 
   if (!enrollment) {
@@ -279,13 +282,26 @@ export async function executeAdminDecisionAction(
   }
 
   const beforeStatus = enrollment.status;
+  const beforeUserStatus = enrollment.student.user.status;
+  const shouldReactivateUser =
+    (parsedStatus.data === "ACTIVE" || parsedStatus.data === "FROZEN") &&
+    beforeUserStatus === "DISABLED";
 
-  await db.programEnrollment.update({
-    where: { id: enrollmentId },
-    data: {
-      status: parsedStatus.data,
-      statusReason: reasonNote.trim(),
-    },
+  await db.$transaction(async (tx) => {
+    await tx.programEnrollment.update({
+      where: { id: enrollmentId },
+      data: {
+        status: parsedStatus.data,
+        statusReason: reasonNote.trim(),
+      },
+    });
+
+    if (shouldReactivateUser) {
+      await tx.user.update({
+        where: { id: enrollment.student.userId },
+        data: { status: "ACTIVE" },
+      });
+    }
   });
 
   await logAudit({
@@ -293,14 +309,23 @@ export async function executeAdminDecisionAction(
     action: "EXECUTE_ADMIN_DECISION",
     entityType: "ProgramEnrollment",
     entityId: enrollmentId,
-    before: { status: beforeStatus, statusReason: enrollment.statusReason },
-    after: { status: parsedStatus.data, statusReason: reasonNote.trim() },
+    before: {
+      status: beforeStatus,
+      statusReason: enrollment.statusReason,
+      userStatus: beforeUserStatus,
+    },
+    after: {
+      status: parsedStatus.data,
+      statusReason: reasonNote.trim(),
+      userStatus: shouldReactivateUser ? "ACTIVE" : beforeUserStatus,
+    },
   });
 
   revalidatePath(`/koordinator/ogrenci/${enrollment.studentId}`);
   revalidatePath("/koordinator/ogrenciler");
   revalidatePath("/koordinator");
   revalidatePath("/bolum-baskani/genel-bakis");
+  revalidatePath("/bolum-baskani/ogrenciler");
   return { success: true };
 }
 
