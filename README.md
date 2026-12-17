@@ -44,8 +44,57 @@ Bu komut:
 
 Uygulamaya tarayıcıdan **[http://localhost:3000](http://localhost:3000)** adresinden erişebilirsiniz.
 
-### 2. Sıfırdan Temiz Ortam Testi (Volume Sıfırlama)
-Önceden kalan verileri tamamen temizleyip sıfırdan kurulumu doğrulamak için:
+### 2. Çalışan Docker Kurulumunu Güncelleme (Verileri Koruyarak)
+Bu kurulumda tüm PostgreSQL kayıtları ve yüklenen dosyalar (`Document.contentBytes`) kalıcı `pgdata` Docker hacminde tutulur; yalnızca `app` konteyneri durumsuz (stateless) olarak yeniden derlenir.
+
+1. **Veritabanı yedeği alın** (önerilir):
+   ```bash
+   # Linux / macOS
+   docker compose exec db pg_dump -U postgres cap_ydp > backup.sql
+
+   # Windows PowerShell
+   docker compose exec -T db pg_dump -U postgres cap_ydp | Out-File -Encoding utf8 backup.sql
+   ```
+2. **Güncel kodu çekin** *(konteyner içinde değil, ana bilgisayarda `docker-compose.yml` dosyasının bulunduğu klasörde)*:
+   ```bash
+   git pull origin main
+   ```
+3. **Yalnızca `app` konteynerini yeniden derleyip başlatın** (`db` ve `pgdata` korunur):
+   ```bash
+   docker compose up -d --build app
+   ```
+   * `package.json` veya `prisma/schema.prisma` değiştiyse ve önbellek yenilenmesi gerekiyorsa:
+     ```bash
+     docker compose build --no-cache app
+     docker compose up -d app
+     ```
+   * Konteynerin sorunsuz açıldığını doğrulamak için:
+     ```bash
+     docker compose logs -f --tail=100 app
+     ```
+
+**Güncelleme Notları (Önemli):**
+* Normal bir güncellemede **kesinlikle `docker compose down -v` kullanmayın** (`-v` bayrağı `pgdata` veritabanı hacmini siler).
+* `Dockerfile` başlangıç komutu her açılışta `npx prisma db push --skip-generate && npm run db:seed && npm start` çalıştırır. Mevcut öğrenci/belge kayıtları ve özel kural değerleri (`ProgramRule.value`) korunur; ancak `db:seed` 3 sentetik test hesabının şifrelerini, `2026-2027 GUZ` aktif dönem bayrağını ve tohum kural açıklamalarını varsayılana sıfırlar. Uzun ömürlü üretim ortamında ilk kurulumdan sonra `npm run db:seed` adımını başlangıç komutundan çıkarın; yıkıcı şema değişikliklerinde ise `prisma db push` yerine `prisma migrate deploy` kullanın.
+* Aktif kullanıcı oturumlarının düşmemesi için `AUTH_SECRET` değerini güncellemeler arasında sabit tutun (üretim ortamında varsayılan değeri değiştirin).
+
+**`fatal: not a git repository` Hatası Alınıyorsa:**
+* Komutun konteyner kabuğu içinde değil, ana makinede `docker-compose.yml` dosyasının bulunduğu dizinde çalıştırıldığından emin olun.
+* Proje ZIP olarak indirilip `.git` klasörü olmadan kurulduysa, mevcut `pgdata` hacmini kaybetmeden aynı klasörü Git deposuna bağlayabilirsiniz *(önce yukarıdaki DB yedeğini alın ve varsa `docker-compose.yml` içindeki özel ayarları not edin; `.env` dosyası korunur)*:
+  ```bash
+  git init
+  git remote add origin https://github.com/arminhere/cap-ydp-otomasyon.git
+  git fetch origin
+  git checkout -B main origin/main --force
+  docker compose up -d --build app
+  ```
+* Farklı isimde yeni bir klasöre klonlanacaksa, Docker Compose hacim adını klasör adından türettiği için (`<klasor>_pgdata`) mevcut veritabanına bağlanmak adına eski proje adıyla çalıştırın (`docker volume ls` ile mevcut hacim adını görebilirsiniz):
+  ```bash
+  docker compose -p <eski-klasor-adi> up -d --build app
+  ```
+
+### 3. Sıfırdan Temiz Ortam Testi (Volume Sıfırlama)
+Yalnızca geliştirme/demo ortamında önceden kalan tüm verileri silip sıfırdan kurulumu doğrulamak için:
 ```bash
 docker compose down -v
 docker compose up --build
