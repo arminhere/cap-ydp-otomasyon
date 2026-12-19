@@ -117,17 +117,6 @@ export default function LoginPage() {
 
               <button
                 type="button"
-                onClick={() => fillCredentials("ogrenci@ogr.selcuk.edu.tr", "SelcukOgr@2026$")}
-                className="w-full flex items-center justify-between px-3 py-2 text-xs font-medium text-slate-700 bg-slate-50 hover:bg-slate-100 rounded-lg border border-slate-200 transition"
-              >
-                <span className="flex items-center gap-1.5 font-semibold text-emerald-900">
-                  <UserCheck className="w-4 h-4 text-emerald-600" /> Öğrenci
-                </span>
-                <span className="text-slate-500">ogrenci@ogr.selcuk.edu.tr</span>
-              </button>
-
-              <button
-                type="button"
                 onClick={() => fillCredentials("baskan@selcuk.edu.tr", "SelcukBsk&2026%")}
                 className="w-full flex items-center justify-between px-3 py-2 text-xs font-medium text-slate-700 bg-slate-50 hover:bg-slate-100 rounded-lg border border-slate-200 transition"
               >
@@ -137,8 +126,73 @@ export default function LoginPage() {
                 <span className="text-slate-500">baskan@selcuk.edu.tr</span>
               </button>
             </div>
+
+            <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-center mt-4 mb-2">
+              Öğrenci Senaryoları (ÇAP &amp; YDP)
+            </p>
+            <div className="grid grid-cols-1 gap-1.5">
+              <button
+                type="button"
+                onClick={() => fillCredentials("ogrenci@ogr.selcuk.edu.tr", "SelcukOgr@2026$")}
+                className="w-full flex items-center justify-between gap-2 px-3 py-2 text-xs font-medium text-slate-700 bg-emerald-50/50 hover:bg-emerald-50 rounded-lg border border-emerald-200/70 transition text-left"
+              >
+                <span className="flex items-center gap-1.5 font-semibold text-emerald-900 truncate">
+                  <UserCheck className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />
+                  <span className="truncate">Ali Demir · ÇAP Onay Bekleyen</span>
+                </span>
+                <span className="text-[10px] text-slate-500 flex-shrink-0">ogrenci@...</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => fillCredentials("zeynep.cap@ogr.selcuk.edu.tr", "SelcukZyn!2026#")}
+                className="w-full flex items-center justify-between gap-2 px-3 py-2 text-xs font-medium text-slate-700 bg-emerald-50/50 hover:bg-emerald-50 rounded-lg border border-emerald-200/70 transition text-left"
+              >
+                <span className="flex items-center gap-1.5 font-semibold text-emerald-900 truncate">
+                  <UserCheck className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />
+                  <span className="truncate">Zeynep Kaya · ÇAP FORM01 &amp; Not Beyanı</span>
+                </span>
+                <span className="text-[10px] text-slate-500 flex-shrink-0">zeynep.cap@...</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => fillCredentials("mert.ydp@ogr.selcuk.edu.tr", "SelcukMrt@2026$")}
+                className="w-full flex items-center justify-between gap-2 px-3 py-2 text-xs font-medium text-slate-700 bg-amber-50/50 hover:bg-amber-50 rounded-lg border border-amber-200/70 transition text-left"
+              >
+                <span className="flex items-center gap-1.5 font-semibold text-amber-900 truncate">
+                  <UserCheck className="w-3.5 h-3.5 text-amber-600 flex-shrink-0" />
+                  <span className="truncate">Mert Arslan · YDP Ret/Revizyon</span>
+                </span>
+                <span className="text-[10px] text-slate-500 flex-shrink-0">mert.ydp@...</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => fillCredentials("elif.uyari@ogr.selcuk.edu.tr", "SelcukElf%2026&")}
+                className="w-full flex items-center justify-between gap-2 px-3 py-2 text-xs font-medium text-slate-700 bg-red-50/50 hover:bg-red-50 rounded-lg border border-red-200/70 transition text-left"
+              >
+                <span className="flex items-center gap-1.5 font-semibold text-red-900 truncate">
+                  <UserCheck className="w-3.5 h-3.5 text-red-600 flex-shrink-0" />
+                  <span className="truncate">Elif Yılmaz · ÇAP Kırmızı Uyarı</span>
+                </span>
+                <span className="text-[10px] text-slate-500 flex-shrink-0">elif.uyari@...</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => fillCredentials("can.dondurulmus@ogr.selcuk.edu.tr", "SelcukCan*2026!")}
+                className="w-full flex items-center justify-between gap-2 px-3 py-2 text-xs font-medium text-slate-700 bg-slate-50 hover:bg-slate-100 rounded-lg border border-slate-200 transition text-left"
+              >
+                <span className="flex items-center gap-1.5 font-semibold text-slate-800 truncate">
+                  <UserCheck className="w-3.5 h-3.5 text-slate-500 flex-shrink-0" />
+                  <span className="truncate">Can Öztürk · YDP Kayıt Dondurulmuş</span>
+                </span>
+                <span className="text-[10px] text-slate-500 flex-shrink-0">can.dondurulmus@...</span>
+              </button>
+            </div>
             <p className="text-[11px] text-slate-400 text-center mt-2">
-              Sentetik değerlendirme hesaplarını hızlıca doldurmak için rol seçiniz.
+              Sentetik değerlendirme hesaplarını hızlıca doldurmak için rol veya senaryo seçiniz.
             </p>
           </div>
         </div>

@@ -75,7 +75,7 @@ Bu kurulumda tüm PostgreSQL kayıtları ve yüklenen dosyalar (`Document.conten
 
 **Güncelleme Notları (Önemli):**
 * Normal bir güncellemede **kesinlikle `docker compose down -v` kullanmayın** (`-v` bayrağı `pgdata` veritabanı hacmini siler).
-* `Dockerfile` başlangıç komutu her açılışta `npx prisma db push --skip-generate && npm run db:seed && npm start` çalıştırır. Mevcut öğrenci/belge kayıtları ve özel kural değerleri (`ProgramRule.value`) korunur; ancak `db:seed` 3 sentetik test hesabının şifrelerini, `2026-2027 GUZ` aktif dönem bayrağını ve tohum kural açıklamalarını varsayılana sıfırlar. Uzun ömürlü üretim ortamında ilk kurulumdan sonra `npm run db:seed` adımını başlangıç komutundan çıkarın; yıkıcı şema değişikliklerinde ise `prisma db push` yerine `prisma migrate deploy` kullanın.
+* `Dockerfile` başlangıç komutu her açılışta `npx prisma db push --skip-generate && npm run db:seed && npm start` çalıştırır. Mevcut öğrenci/belge kayıtları ve özel kural değerleri (`ProgramRule.value`) korunur; ancak `db:seed` 7 sentetik test hesabının şifrelerini, `2026-2027 GUZ` aktif dönem bayrağını ve tohum kural açıklamalarını varsayılana sıfırlar. Uzun ömürlü üretim ortamında ilk kurulumdan sonra `npm run db:seed` adımını başlangıç komutundan çıkarın; yıkıcı şema değişikliklerinde ise `prisma db push` yerine `prisma migrate deploy` kullanın.
 * Aktif kullanıcı oturumlarının düşmemesi için `AUTH_SECRET` değerini güncellemeler arasında sabit tutun (üretim ortamında varsayılan değeri değiştirin).
 
 **`fatal: not a git repository` Hatası Alınıyorsa:**
@@ -137,11 +137,15 @@ docker compose up --build
 
 Canlı ve Docker ortamlarında gerçek kişilere ait veri bulunmaz. Her rol için birbirinden farklı güçlü şifreler tanımlanmıştır (giriş ekranındaki değerlendirme rolü kısayolları yalnızca sentetik test hesaplarının e-posta ve şifre alanlarını hızlıca doldurur):
 
-| Rol | E-posta | Şifre | Yetki Kapsamı |
-| :--- | :--- | :--- | :--- |
-| **Koordinatör** | `koordinator@selcuk.edu.tr` | `SelcukKoor!2026#` | Öğrenci kaydı, CSV aktarım, intibak özelleştirme, kural sürümleme, onay/not girişi, idari kararlar. |
-| **Öğrenci** | `ogrenci@ogr.selcuk.edu.tr` | `SelcukOgr@2026$` | Ders seçimi, katalog arama/talep, FORM01 indirme, belge yükleme/sürümleme, mesajlaşma. |
-| **Bölüm Başkanı** | `baskan@selcuk.edu.tr` | `SelcukBsk&2026%` | Salt-okunur genel bakış, öğrenci kütüğü ve değiştirilemez denetim günlüğü (`AuditLog`) izleme. |
+| Rol / Öğrenci | Program / Durum | E-posta | Şifre | Test Edilebilecek Senaryo |
+| :--- | :--- | :--- | :--- | :--- |
+| **Koordinatör** | Yönetim | `koordinator@selcuk.edu.tr` | `SelcukKoor!2026#` | Öğrenci kaydı, CSV aktarım, intibak özelleştirme, kural sürümleme, onay/not girişi, idari kararlar. |
+| **Bölüm Başkanı** | Salt-Okunur | `baskan@selcuk.edu.tr` | `SelcukBsk&2026%` | Salt-okunur genel bakış, öğrenci kütüğü ve değiştirilemez denetim günlüğü (`AuditLog`) izleme. |
+| **Ali Demir (Öğrenci)** | ÇAP · `ACTIVE` | `ogrenci@ogr.selcuk.edu.tr` | `SelcukOgr@2026$` | Onay bekleyen (`SUBMITTED`) 2026-2027 Güz ders seçimi, açık ek belge talebi, okunmamış mesaj, Dipnot #1 muafiyet. |
+| **Zeynep Kaya (Öğrenci)** | ÇAP · `ACTIVE` | `zeynep.cap@ogr.selcuk.edu.tr` | `SelcukZyn!2026#` | Onaylı ders seçimi ve gerçek `FORM01` DOCX, onay bekleyen transkript kapısı (Transcript Gate), öğrenci not beyanı, `ADD` intibak dersi (`3301663`). |
+| **Mert Arslan (Öğrenci)** | YDP · `ACTIVE` | `mert.ydp@ogr.selcuk.edu.tr` | `SelcukMrt@2026$` | Yan Dal ≥30 AKTS / ≥6 ders takibi, reddedilmiş ders seçimi (revizyon/yeniden gönderme), reddedilmiş belge (sürümleme), yazışma geçmişi. |
+| **Elif Yılmaz (Öğrenci)** | ÇAP · `ACTIVE` (Risk) | `elif.uyari@ogr.selcuk.edu.tr` | `SelcukElf%2026&` | `ÇAP m.9(e)` **Kırmızı** uyarı (2. kez GANO < 2.72), `ÇAP m.9(d)` **Sarı** uyarı (1 boş dönem), `RuleEvaluationSnapshot` tarihçesi. |
+| **Can Öztürk (Öğrenci)** | YDP · `FROZEN` | `can.dondurulmus@ogr.selcuk.edu.tr` | `SelcukCan*2026!` | Kaydı dondurulmuş (izinli) Yan Dal öğrencisi, onaylı `FREEZE_DECISION` PDF, kilitli ders seçimi ve yeniden aktifleştirme testi. |
 
 ---
 
