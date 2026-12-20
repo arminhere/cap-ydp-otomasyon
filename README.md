@@ -31,18 +31,49 @@ Bu platform, Selçuk Üniversitesi Bilgisayar Mühendisliği Bölümü tarafınd
 
 Proje, temiz bir ortamda veritabanı ve uygulama ile birlikte tek komutla ayağa kalkacak şekilde Dockerize edilmiştir (`Dockerfile` + `docker-compose.yml`).
 
-### 1. Tek Komutla Başlatma (PostgreSQL + Next.js)
+### Docker Bilgileri (Sürüm, Ortam ve Portlar)
+
+| Özellik | Değer / Detay |
+| :--- | :--- |
+| **Konteyner İmajları** | `node:20-bookworm-slim` (3 aşamalı multi-stage: `deps` → `builder` → `runner`) ve `postgres:16-alpine` |
+| **Uygulama & ORM Sürümleri** | Next.js `14.2`, Prisma `5.22`, PostgreSQL `16` |
+| **Docker Gereksinimi** | Docker Engine `24+` ve Docker Compose v2 (`docker compose` CLI) |
+| **Test Edilen Ortam** | Docker Compose v2 temiz ortam kurulumu (Windows / Linux Docker Desktop uyumlu; son teslim öncesi hedef makinedeki `docker --version` ve `docker compose version` çıktıları teslim formuna eklenmelidir) |
+| **Port Eşlemeleri** | `3000:3000` (`app` servisi → `http://localhost:3000`, dışa açık web/API) · `5432` (`db` servisi → yalnızca Docker iç ağı `db:5432`, güvenlik gereği dışa kapalı) |
+| **Kalıcı Depolama** | `pgdata` Docker hacmi (`/var/lib/postgresql/data`) |
+
+### 1. Tek Komutla Başlatma (ZIP veya Git Deposundan)
+
+**A) Google Drive ZIP Arşivinden Kurulum:**
+1. İndirdiğiniz ZIP arşivini bir klasöre çıkartın ve terminalden `docker-compose.yml` dosyasının bulunduğu dizine girin:
+   ```bash
+   cd cap-ydp-otomasyon
+   docker compose up --build
+   ```
+
+**B) Git Deposundan Kurulum:**
 ```bash
 git clone https://github.com/arminhere/cap-ydp-otomasyon.git
 cd cap-ydp-otomasyon
 docker compose up --build
 ```
+
 Bu komut:
 1. `postgres:16-alpine` veritabanı servisini başlatır ve sağlık kontrolünü (`pg_isready`) bekler.
 2. Multi-stage `Dockerfile` ile uygulamayı derler.
 3. Konteyner açılışında şemayı otomatik uygular (`npx prisma db push`), başlangıç verilerini yükler (`npm run db:seed`) ve uygulamayı `3000` portunda başlatır.
 
 Uygulamaya tarayıcıdan **[http://localhost:3000](http://localhost:3000)** adresinden erişebilirsiniz.
+
+* **Erişim & Çerez Notu:** `NODE_ENV=production` altında oturum çerezleri `Secure` bayrağıyla gönderildiği için tarayıcıdan mutlaka **`http://localhost:3000`** üzerinden erişilmelidir (`127.0.0.1` veya LAN IP yerine `localhost` kullanınız; tarayıcılar `localhost`u güvenli bağlam olarak kabul eder).
+* **Yerel Kurulum Test Hesapları:** Konteyner ilk açılışta `npm run db:seed` ile **7 sentetik test hesabını** (Koordinatör, Bölüm Başkanı ve 5 farklı ÇAP/YDP öğrenci senaryosu) otomatik oluşturur. Tüm kullanıcı adı, şifre ve senaryo detayları için aşağıdaki [Değerlendirme ve Test Hesapları](#-değerlendirme-ve-test-hesapları-sentetik-veri) tablosuna bakınız.
+* **Durdurma ve Durum Kontrolü:**
+  ```bash
+  docker compose ps            # Çalışan servis durumunu ve sağlık kontrolünü gösterir
+  docker compose logs -f app   # Uygulama loglarını canlı izler
+  docker compose down          # Konteynerleri verileri (pgdata) koruyarak durdurur
+  docker compose down -v       # Konteynerleri ve veritabanı hacmini tamamen sıfırlar
+  ```
 
 ### 2. Çalışan Docker Kurulumunu Güncelleme (Verileri Koruyarak)
 Bu kurulumda tüm PostgreSQL kayıtları ve yüklenen dosyalar (`Document.contentBytes`) kalıcı `pgdata` Docker hacminde tutulur; yalnızca `app` konteyneri durumsuz (stateless) olarak yeniden derlenir.
